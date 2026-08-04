@@ -267,10 +267,10 @@ fn top_bar(ctx: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
                 runtime.fleet.reconnect_all(now);
                 runtime.collector.reconnect(now);
             }
-            let observer_status = if runtime.collector.connected() {
-                "observer live"
-            } else if runtime.collector.needs_snapshot {
+            let observer_status = if runtime.collector.needs_snapshot {
                 "observer reconciling"
+            } else if runtime.collector.connected() {
+                "observer live"
             } else {
                 "observer reconnecting"
             };
