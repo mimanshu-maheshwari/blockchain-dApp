@@ -61,6 +61,7 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 - [x] Derive node addresses and p2p-host selection from a custom subnet.
 - [x] Serve the current generated network manifest from the gateway without stale build output.
 - [x] Add generated Prometheus exposure and Grafana provisioning.
+- [x] Configure generated RPC CORS, DNS resolution, and WebSocket APIs/ports.
 - [x] Refuse startup when generated topology/network state does not match the requested configuration.
 - [x] Remove container-owned generated node data during destroy.
 

@@ -296,7 +296,7 @@ fn besu_config(cfg: &NetworkConfig) -> String {
     hosts.extend((1..=cfg.validators).map(|i| format!("validator{i}")));
     hosts.extend((1..=cfg.rpc_nodes).map(|i| format!("rpcnode{i}")));
     format!(
-        "genesis-file = \"/config/genesis.json\"\nnode-private-key-file = \"/data/key\"\nlogging = \"INFO\"\ndata-path = \"/data\"\np2p-port = {p2p}\nrpc-http-enabled = true\nrpc-http-host = \"0.0.0.0\"\nrpc-http-port = 8545\nrpc-http-api = [\"ETH\", \"NET\", \"QBFT\", \"ADMIN\", \"WEB3\"]\nrpc-ws-enabled = true\nrpc-ws-host = \"0.0.0.0\"\nrpc-ws-port = 8546\ngraphql-http-enabled = true\ngraphql-http-host = \"0.0.0.0\"\ngraphql-http-port = 8547\nhost-allowlist = [{hosts}]\nstatic-nodes-file = \"/config/static-nodes.json\"\ndiscovery-enabled = true\nmetrics-enabled = true\nmetrics-host = \"0.0.0.0\"\nmetrics-port = 9545\nmetrics-protocol = \"PROMETHEUS\"\n",
+        "genesis-file = \"/config/genesis.json\"\nnode-private-key-file = \"/data/key\"\nlogging = \"INFO\"\ndata-path = \"/data\"\np2p-port = {p2p}\nrpc-http-enabled = true\nrpc-http-host = \"0.0.0.0\"\nrpc-http-port = 8545\nrpc-http-api = [\"ETH\", \"NET\", \"QBFT\", \"ADMIN\", \"WEB3\"]\nrpc-http-cors-origins = [\"all\"]\nrpc-ws-enabled = true\nrpc-ws-host = \"0.0.0.0\"\nrpc-ws-port = 8546\nrpc-ws-api = [\"ETH\", \"NET\", \"QBFT\", \"ADMIN\", \"WEB3\"]\ngraphql-http-enabled = true\ngraphql-http-host = \"0.0.0.0\"\ngraphql-http-port = 8547\ngraphql-http-cors-origins = [\"all\"]\nhost-allowlist = [{hosts}]\nstatic-nodes-file = \"/config/static-nodes.json\"\ndiscovery-enabled = true\nmetrics-enabled = true\nmetrics-host = \"0.0.0.0\"\nmetrics-port = 9545\nmetrics-protocol = \"PROMETHEUS\"\n",
         p2p = cfg.p2p_port,
         hosts = hosts
             .iter()

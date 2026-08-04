@@ -105,7 +105,7 @@ Generated routes follow this pattern:
 - Observer snapshot: `/collector/api/v1/snapshot`
 - Gateway health: `/healthz`
 
-RPC nodes also receive distinct loopback ports in generated Compose: `8545`, `8555`, `8565`, and so on. The first RPC node can be used by MetaMask with chain ID `1337` at `http://127.0.0.1:8545`.
+RPC nodes receive distinct loopback ports in generated Compose: HTTP `8545`, `8555`, `8565`, and so on; WebSocket `8546`, `8556`, `8566`, and so on. The gateway also exposes `/rpc/<service>` and `/ws/<service>` routes. The first RPC node can be used by MetaMask with chain ID `1337` at `http://127.0.0.1:8545`. Generated RPC CORS accepts local development and browser-extension origins.
 
 ## Optional observer mode
 
