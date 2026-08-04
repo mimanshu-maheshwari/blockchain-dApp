@@ -317,12 +317,13 @@ fn activity_panel(ctx: &mut egui::Ui, runtime: &Runtime) {
 }
 
 fn inspector(ctx: &mut egui::Ui, runtime: &Runtime) {
-    egui::Panel::right("inspector").default_size(260.0).show(ctx, |ui| {
+    egui::Panel::right("inspector").default_size(320.0).min_size(320.0).show(ctx, |ui| {
         ui.heading("Inspector");
         let Some(selected) = &runtime.selected else { ui.label("Select a node."); return };
         let Some(definition) = runtime.state.manifest.nodes.iter().find(|node| &node.id == selected) else { return };
         let snapshot = &runtime.state.nodes[selected];
         ui.strong(&definition.id);
+        if let Some(proposer) = &runtime.state.latest_observed_proposer { ui.label(format!("latest observed proposer: {proposer}")); ui.small("Observed Proposal evidence; not an absolute election result when decoding is incomplete."); }
         ui.label(format!("role: {:?}", definition.role));
         ui.label(format!("transport: {:?}", snapshot.transport));
         if let Some(detail) = &snapshot.transport_detail { ui.colored_label(Color32::YELLOW, detail); }
@@ -541,6 +542,7 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
                 AnimationKind::LocalTx => "LOCAL TX",
                 AnimationKind::DroppedTx => "IN DROP",
                 AnimationKind::LocalBlock => "LOCAL BLOCK",
+                AnimationKind::ProposerObserved => "PROPOSER OBSERVED",
             };
             let toast_pos = position + Vec2::new(0.0, -52.0 - 34.0 * progress);
             let toast_alpha = ((1.0 - progress) * 220.0) as u8;

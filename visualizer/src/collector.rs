@@ -421,7 +421,14 @@ impl CollectorClient {
         out
     }
     fn map_sender(&self, o: &mut Observation) {
-        if let ObservationKind::PeerMessageReceived { sender_peer, .. } = &mut o.kind {
+        let sender_peer = match &mut o.kind {
+            ObservationKind::PeerMessageReceived { sender_peer, .. }
+            | ObservationKind::EthMessageReceived { sender_peer, .. }
+            | ObservationKind::TransactionMessageReceived { sender_peer, .. }
+            | ObservationKind::BlockMessageReceived { sender_peer, .. } => Some(sender_peer),
+            _ => None,
+        };
+        if let Some(sender_peer) = sender_peer {
             let key = sender_peer
                 .strip_prefix("enode://")
                 .unwrap_or(sender_peer)

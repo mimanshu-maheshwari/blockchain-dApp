@@ -16,6 +16,7 @@ pub struct NetworkState {
     pub animations: VecDeque<Animation>,
     pub dropped_local_events: u64,
     pub latest_block: Option<(u64, String, usize)>,
+    pub latest_observed_proposer: Option<NodeId>,
     pub current_validators: BTreeSet<String>,
     pub pending_validators: BTreeSet<String>,
     pub completed_rounds: BTreeMap<u64, Option<u64>>,
@@ -42,6 +43,7 @@ impl NetworkState {
             animations: VecDeque::new(),
             dropped_local_events: 0,
             latest_block: None,
+            latest_observed_proposer: None,
             current_validators: BTreeSet::new(),
             pending_validators: BTreeSet::new(),
             completed_rounds: BTreeMap::new(),
@@ -183,6 +185,25 @@ impl NetworkState {
                 message_type,
                 ..
             } => {
+                if message_type.to_ascii_lowercase().contains("proposal") {
+                    self.latest_observed_proposer = mapped_peer_id(&self.manifest, sender_peer);
+                    if let Some(proposer) = self.latest_observed_proposer.clone() {
+                        let recent = self.animations.iter().any(|a| {
+                            a.node == proposer
+                                && matches!(a.kind, AnimationKind::ProposerObserved)
+                                && at - a.started_at < 0.5
+                        });
+                        if !recent {
+                            self.push_animation(Animation {
+                                node: proposer,
+                                peer: None,
+                                kind: AnimationKind::ProposerObserved,
+                                started_at: at,
+                                label: Some("PROPOSER OBSERVED".into()),
+                            });
+                        }
+                    }
+                }
                 if peer_maps_to_node(&self.manifest, sender_peer) {
                     let queued = self
                         .animations
@@ -372,6 +393,27 @@ impl NetworkState {
     }
 }
 
+fn mapped_peer_id(manifest: &NetworkManifest, peer: &str) -> Option<NodeId> {
+    let key = peer
+        .strip_prefix("enode://")
+        .unwrap_or(peer)
+        .split('@')
+        .next()
+        .unwrap_or(peer)
+        .to_ascii_lowercase();
+    manifest
+        .nodes
+        .iter()
+        .find(|n| {
+            n.id == peer
+                || n.enode_id
+                    .as_deref()
+                    .map(|e| e.to_ascii_lowercase().contains(&key))
+                    .unwrap_or(false)
+        })
+        .map(|n| n.id.clone())
+}
+
 fn peer_maps_to_node(manifest: &NetworkManifest, peer: &str) -> bool {
     let key = peer
         .strip_prefix("enode://")
@@ -529,6 +571,27 @@ mod tests {
         let starts: Vec<_> = state.animations.iter().map(|a| a.started_at).collect();
         assert_eq!(starts.len(), 2);
         assert!(starts[1] - starts[0] >= 0.099);
+    }
+
+    #[test]
+    fn tracks_latest_observed_proposer_from_proposal() {
+        let mut state = NetworkState::new(manifest());
+        state.apply(observation(
+            "a",
+            1.0,
+            ObservationKind::PeerMessageReceived {
+                sender_peer: "b".into(),
+                receiver_node: "a".into(),
+                message_type: "Proposal".into(),
+                message_code: 1,
+                payload_size: 0,
+                payload_hash: "h".into(),
+                height: None,
+                round: None,
+                decoding: "decoded".into(),
+            },
+        ));
+        assert_eq!(state.latest_observed_proposer.as_deref(), Some("b"));
     }
 
     #[test]

@@ -208,6 +208,7 @@ pub enum AnimationKind {
     DroppedTx,
     /// Local block/head observation; no sender peer is known.
     LocalBlock,
+    ProposerObserved,
     PeerAdded,
     PeerRemoved,
     PeerMessage,
