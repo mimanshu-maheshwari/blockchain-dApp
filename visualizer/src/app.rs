@@ -2,7 +2,7 @@ use crate::{
     collector::CollectorClient, domain::*, graph::GraphView, reducer::NetworkState, rpc::RpcFleet,
 };
 use eframe::egui;
-use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, Vec2};
+use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, TextStyle, Vec2};
 use std::sync::{Arc, Mutex};
 use web_time::Instant;
 
@@ -141,6 +141,21 @@ impl eframe::App for VisualizerApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // Slightly larger baseline typography improves readability on projected demos.
+        let mut style = (**ui.style()).clone();
+        style
+            .text_styles
+            .insert(TextStyle::Body, FontId::proportional(16.0));
+        style
+            .text_styles
+            .insert(TextStyle::Button, FontId::proportional(16.0));
+        style
+            .text_styles
+            .insert(TextStyle::Small, FontId::proportional(14.0));
+        style
+            .text_styles
+            .insert(TextStyle::Heading, FontId::proportional(24.0));
+        ui.set_style(style);
         let now = self.now();
         let Some(runtime) = &mut self.runtime else {
             show_manifest_status(ui, &self.manifest_result);
@@ -450,7 +465,7 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
                     toast_pos,
                     Align2::CENTER_CENTER,
                     label,
-                    FontId::monospace(10.0),
+                    FontId::monospace(11.0),
                     color,
                 );
             }
@@ -486,7 +501,7 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
             position + Vec2::new(0.0, 39.0),
             Align2::CENTER_CENTER,
             &definition.id,
-            FontId::proportional(13.0),
+            FontId::proportional(14.0),
             Color32::WHITE,
         );
         for animation in runtime
@@ -516,7 +531,7 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
                 position + Vec2::new(radius, -radius),
                 Align2::CENTER_CENTER,
                 shape,
-                FontId::proportional(24.0),
+                FontId::proportional(26.0),
                 color,
             );
             let label = match animation.kind {
@@ -538,7 +553,7 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
                 toast_pos,
                 Align2::CENTER_CENTER,
                 label,
-                FontId::monospace(10.0),
+                FontId::monospace(11.0),
                 color,
             );
         }
