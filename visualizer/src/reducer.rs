@@ -168,11 +168,21 @@ impl NetworkState {
                 ..
             } => {
                 if peer_maps_to_node(&self.manifest, sender_peer) {
+                    let queued = self
+                        .animations
+                        .iter()
+                        .filter(|a| {
+                            a.node == *receiver_node
+                                && a.peer.is_some()
+                                && (a.started_at - at).abs() < 0.25
+                        })
+                        .count();
+                    let scheduled_at = at + queued as f64 * 0.1;
                     self.push_animation(Animation {
                         node: receiver_node.clone(),
                         peer: Some(sender_peer.clone()),
                         kind: AnimationKind::PeerMessage,
-                        started_at: at,
+                        started_at: scheduled_at,
                         label: Some(message_label(message_type)),
                     });
                 }
@@ -193,11 +203,21 @@ impl NetworkState {
                 ..
             } => {
                 if peer_maps_to_node(&self.manifest, sender_peer) {
+                    let queued = self
+                        .animations
+                        .iter()
+                        .filter(|a| {
+                            a.node == *receiver_node
+                                && a.peer.is_some()
+                                && (a.started_at - at).abs() < 0.25
+                        })
+                        .count();
+                    let scheduled_at = at + queued as f64 * 0.1;
                     self.push_animation(Animation {
                         node: receiver_node.clone(),
                         peer: Some(sender_peer.clone()),
                         kind: AnimationKind::PeerMessage,
-                        started_at: at,
+                        started_at: scheduled_at,
                         label: Some(message_label(message_type)),
                     });
                 }
@@ -442,6 +462,31 @@ mod tests {
         ));
         state.tick(7.0);
         assert_eq!(state.nodes["a"].transport, TransportState::Stale);
+    }
+
+    #[test]
+    fn peer_animation_starts_are_scheduled_per_receiver() {
+        let mut state = NetworkState::new(manifest());
+        for sender in ["b", "b"] {
+            state.apply(observation(
+                "a",
+                1.0,
+                ObservationKind::PeerMessageReceived {
+                    sender_peer: sender.into(),
+                    receiver_node: "a".into(),
+                    message_type: "prepare".into(),
+                    message_code: 1,
+                    payload_size: 0,
+                    payload_hash: "h".into(),
+                    height: None,
+                    round: None,
+                    decoding: "decoded".into(),
+                },
+            ));
+        }
+        let starts: Vec<_> = state.animations.iter().map(|a| a.started_at).collect();
+        assert_eq!(starts.len(), 2);
+        assert!(starts[1] - starts[0] >= 0.099);
     }
 
     #[test]

@@ -392,8 +392,20 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
     }
 
     for (animation_index, animation) in runtime.state.animations.iter().enumerate() {
-        let progress = ((now - animation.started_at) / 1.8).clamp(0.0, 1.0) as f32;
-        let alpha = ((1.0 - progress) * 255.0) as u8;
+        // Older bursts get a small visual age penalty so simultaneous events
+        // remain readable without changing their recorded order.
+        let lane = runtime
+            .state
+            .animations
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.node == animation.node && a.peer.is_some())
+            .rev()
+            .position(|(idx, _)| idx == animation_index)
+            .unwrap_or(0) as f32;
+        let progress =
+            ((now - animation.started_at) / 1.8 + (lane as f64) * 0.08).clamp(0.0, 1.0) as f32;
+        let alpha = ((1.0 - progress) * 255.0 * (1.0 - lane * 0.08).max(0.45)) as u8;
         if let Some(peer) = &animation.peer {
             let peer_id = resolve_peer_id(&runtime.state.manifest, peer);
             if !runtime.graph.positions.contains_key(&peer_id)
@@ -414,15 +426,6 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
             if matches!(animation.kind, AnimationKind::PeerMessage) {
                 // Stack active labels in deterministic per-node lanes. Newer
                 // animations are closest to the node; older ones drift upward.
-                let lane = runtime
-                    .state
-                    .animations
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, a)| a.node == animation.node && a.peer.is_some())
-                    .rev()
-                    .position(|(idx, _)| idx == animation_index)
-                    .unwrap_or(0) as f32;
                 let toast_pos = receiver + Vec2::new(0.0, -48.0 - 30.0 * progress - lane * 24.0);
                 let toast_alpha = ((1.0 - progress) * 220.0) as u8;
                 let label = animation.label.as_deref().unwrap_or("IN MESSAGE");
