@@ -125,7 +125,12 @@ impl NetworkState {
                 hash,
                 transaction_count,
             } => {
-                self.latest_block = Some((*number, hash.clone(), *transaction_count));
+                Self::update_latest_block(
+                    &mut self.latest_block,
+                    *number,
+                    hash,
+                    *transaction_count,
+                );
                 node.pending_seen.clear();
                 self.push_animation(Animation {
                     node: node_id.clone(),
@@ -228,7 +233,12 @@ impl NetworkState {
                 hash,
                 transaction_count,
             } => {
-                self.latest_block = Some((*number, hash.clone(), *transaction_count));
+                Self::update_latest_block(
+                    &mut self.latest_block,
+                    *number,
+                    hash,
+                    *transaction_count,
+                );
                 node.pending_seen.clear();
                 self.push_animation(Animation {
                     node: node_id.clone(),
@@ -274,6 +284,21 @@ impl NetworkState {
             sequence: self.next_sequence,
             observation,
         });
+    }
+
+    fn update_latest_block(
+        slot: &mut Option<(u64, String, usize)>,
+        number: u64,
+        hash: &str,
+        transaction_count: usize,
+    ) {
+        if let Some((old_number, old_hash, old_count)) = slot.as_ref() {
+            if *old_number == number && old_hash == hash && transaction_count == 0 && *old_count > 0
+            {
+                return;
+            }
+        }
+        *slot = Some((number, hash.to_owned(), transaction_count));
     }
 
     fn push_animation(&mut self, animation: Animation) {
@@ -494,6 +519,30 @@ mod tests {
         let starts: Vec<_> = state.animations.iter().map(|a| a.started_at).collect();
         assert_eq!(starts.len(), 2);
         assert!(starts[1] - starts[0] >= 0.099);
+    }
+
+    #[test]
+    fn block_acceptance_does_not_erase_known_transaction_count() {
+        let mut state = NetworkState::new(manifest());
+        state.apply(observation(
+            "a",
+            1.0,
+            ObservationKind::CanonicalBlock {
+                number: 4,
+                hash: "0xblock".into(),
+                transaction_count: 2,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            1.1,
+            ObservationKind::BlockAccepted {
+                number: 4,
+                hash: "0xblock".into(),
+                transaction_count: 0,
+            },
+        ));
+        assert_eq!(state.latest_block, Some((4, "0xblock".into(), 2)));
     }
 
     #[test]
