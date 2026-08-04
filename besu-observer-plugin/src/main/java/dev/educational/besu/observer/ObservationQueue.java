@@ -35,4 +35,3 @@ final class ObservationQueue {
     return dropped.sum();
   }
 }
-

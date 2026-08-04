@@ -26,6 +26,7 @@ pub struct NetworkState {
     next_sequence: u64,
     seen_plugin_events: HashSet<(String, String, u64)>,
     seen_plugin_order: VecDeque<(String, String, u64)>,
+    recent_transactions: BTreeMap<String, f64>,
 }
 
 impl NetworkState {
@@ -52,6 +53,7 @@ impl NetworkState {
             next_sequence: 0,
             seen_plugin_events: HashSet::new(),
             seen_plugin_order: VecDeque::new(),
+            recent_transactions: BTreeMap::new(),
         }
     }
 
@@ -101,6 +103,7 @@ impl NetworkState {
                 node.latest_head = Some((*number, hash.clone()))
             }
             ObservationKind::TransactionAdded { hash } => {
+                self.recent_transactions.insert(hash.clone(), at);
                 node.pending_seen.insert(hash.clone());
                 self.push_animation(Animation {
                     node: node_id.clone(),
@@ -111,6 +114,7 @@ impl NetworkState {
                 });
             }
             ObservationKind::PendingTransactionObserved { hash } => {
+                self.recent_transactions.insert(hash.clone(), at);
                 node.pending_seen.insert(hash.clone());
                 self.push_animation(Animation {
                     node: node_id.clone(),
@@ -218,6 +222,14 @@ impl NetworkState {
                 message_type,
                 ..
             } => {
+                if let ObservationKind::TransactionMessageReceived {
+                    transaction_hashes, ..
+                } = &observation.kind
+                {
+                    for hash in transaction_hashes {
+                        self.recent_transactions.insert(hash.clone(), at);
+                    }
+                }
                 if peer_maps_to_node(&self.manifest, sender_peer) {
                     let queued = self
                         .animations
@@ -320,6 +332,8 @@ impl NetworkState {
     }
 
     pub fn tick(&mut self, now: f64) {
+        self.recent_transactions
+            .retain(|_, seen| now - *seen <= 60.0);
         self.animations.retain(|animation| {
             let lifetime = if matches!(animation.kind, AnimationKind::PeerMessage) {
                 PEER_ANIMATION_SECONDS
@@ -363,6 +377,10 @@ impl NetworkState {
             }
         }
         edges
+    }
+
+    pub fn recent_transaction_count(&self) -> usize {
+        self.recent_transactions.len()
     }
 
     pub fn clear_history(&mut self) {
@@ -529,6 +547,28 @@ mod tests {
         let starts: Vec<_> = state.animations.iter().map(|a| a.started_at).collect();
         assert_eq!(starts.len(), 2);
         assert!(starts[1] - starts[0] >= 0.099);
+    }
+
+    #[test]
+    fn recent_transactions_are_deduplicated_and_expire() {
+        let mut state = NetworkState::new(manifest());
+        state.apply(observation(
+            "a",
+            1.0,
+            ObservationKind::TransactionAdded {
+                hash: "0xtx".into(),
+            },
+        ));
+        state.apply(observation(
+            "a",
+            2.0,
+            ObservationKind::PendingTransactionObserved {
+                hash: "0xtx".into(),
+            },
+        ));
+        assert_eq!(state.recent_transaction_count(), 1);
+        state.tick(63.0);
+        assert_eq!(state.recent_transaction_count(), 0);
     }
 
     #[test]

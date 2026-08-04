@@ -1,8 +1,3 @@
-use std::{
-    collections::{HashSet, VecDeque},
-    sync::Arc,
-};
-
 use axum::{
     Json, Router,
     extract::{
@@ -16,6 +11,10 @@ use axum::{
 use chrono::{DateTime, Utc};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
+use std::{
+    collections::{HashSet, VecDeque},
+    sync::Arc,
+};
 use tokio::sync::{Mutex, broadcast};
 use tower_http::cors::CorsLayer;
 use uuid::Uuid;

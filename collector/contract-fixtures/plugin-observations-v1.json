@@ -14,7 +14,12 @@
         "enode": "enode://peer1@validator2:30303",
         "inbound": true,
         "remote_address": "validator2/172.16.239.12:30303",
-        "capabilities": [{"name": "istanbul", "version": 100}]
+        "capabilities": [
+          {
+            "name": "istanbul",
+            "version": 100
+          }
+        ]
       }
     },
     {
@@ -46,7 +51,10 @@
         "kind": "peer_message_received",
         "sender_peer": "0xpeer1",
         "receiver_node": "validator1",
-        "capability": {"name": "istanbul", "version": 100},
+        "capability": {
+          "name": "istanbul",
+          "version": 100
+        },
         "message_type": "prepare",
         "message_code": 19,
         "payload_size": 128,
@@ -97,7 +105,10 @@
       "observed_at": "2026-08-04T08:00:00Z",
       "besu_version": "26.7.0",
       "plugin_version": "0.1.0",
-      "observation": {"kind": "transaction_added", "transaction_hash": "0xtx1"}
+      "observation": {
+        "kind": "transaction_added",
+        "transaction_hash": "0xtx1"
+      }
     },
     {
       "schema_version": 1,
@@ -136,7 +147,11 @@
       "observed_at": "2026-08-04T08:00:00Z",
       "besu_version": "26.7.0",
       "plugin_version": "0.1.0",
-      "observation": {"kind": "observer_health", "queue_depth": 3, "dropped_since_start": 2}
+      "observation": {
+        "kind": "observer_health",
+        "queue_depth": 3,
+        "dropped_since_start": 2
+      }
     }
   ]
 }

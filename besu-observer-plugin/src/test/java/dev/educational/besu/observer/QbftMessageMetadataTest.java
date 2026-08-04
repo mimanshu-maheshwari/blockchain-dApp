@@ -18,4 +18,3 @@ class QbftMessageMetadataTest {
     assertEquals("raw_only", QbftMessageMetadata.fromCode(0x12).decoding());
   }
 }
-

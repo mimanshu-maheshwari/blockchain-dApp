@@ -1,6 +1,5 @@
-use std::env;
-
 use besu_observation_collector::{AppState, CollectorConfig, app};
+use std::env;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 

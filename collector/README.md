@@ -6,7 +6,7 @@ An in-memory, read-only gateway for versioned observations emitted by the Besu o
 cargo run --manifest-path collector/Cargo.toml
 ```
 
-It is available to the local browser at `http://localhost:9080` by default. Inside Compose, bind with `COLLECTOR_LISTEN_ADDR=0.0.0.0:9080`; plugins reach it through the service endpoint `http://collector:9080`, never a container IP.
+When run directly, it listens on `127.0.0.1:9080` by default. In Compose, bind with `COLLECTOR_LISTEN_ADDR=0.0.0.0:9080`; plugins reach it through the service endpoint `http://collector:9080`, never a container IP. In the generated observer profile, the browser reaches it through Caddy at `/collector/`.
 
 Endpoints:
 

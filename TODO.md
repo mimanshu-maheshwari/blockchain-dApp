@@ -51,6 +51,7 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 - [x] Add source implementations for the in-memory Rust collector and Besu observer plugin.
 - [x] Add a containerized collector and optional observer Compose override that requires the prebuilt Besu 26.7.0 plugin JAR.
 - [x] Validate both the default Compose model and the pinned observer-profile model.
+- [x] Add the Rust `besu-net` CLI for dynamic validator/RPC generation and lifecycle operations, with the legacy setup preserved under `scripts/setup-legacy.sh`.
 
 ## MVP work
 
@@ -88,6 +89,7 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 ## Documentation and shutdown status
 
 - [x] Document beginner start, verify, stop, restart, and full-reset steps in README.md.
+- [x] Preserve the pre-Rust setup implementation byte-for-byte at `scripts/setup-legacy.sh` as a recovery fallback while the Rust orchestration CLI is introduced.
 - [x] Document the observer overlay shutdown command and the network Resource is still in use recovery.
 - [x] Explain that docker compose down preserves chain data, while setup.sh regenerates the local network.
 - [x] Validate README.md with git diff --check.

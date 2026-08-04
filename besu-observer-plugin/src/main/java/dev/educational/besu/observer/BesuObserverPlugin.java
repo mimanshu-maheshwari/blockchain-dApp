@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+
 import org.hyperledger.besu.datatypes.Transaction;
 import org.hyperledger.besu.plugin.BesuPlugin;
 import org.hyperledger.besu.plugin.ServiceManager;
@@ -32,10 +33,9 @@ public final class BesuObserverPlugin implements BesuPlugin {
   // commonly negotiates eth/71, while older peers may use 66-70. Subscribe to
   // every revision supported by this release; events carry the negotiated
   // capability so consumers can report exact provenance.
-  private static final List<SimpleCapability> ETH_CAPABILITIES =
-      java.util.stream.IntStream.rangeClosed(66, 71)
-          .mapToObj(version -> new SimpleCapability("eth", version))
-          .toList();
+  private static final List<SimpleCapability> ETH_CAPABILITIES = java.util.stream.IntStream.rangeClosed(66, 71)
+      .mapToObj(version -> new SimpleCapability("eth", version))
+      .toList();
 
   private final UUID bootId = UUID.randomUUID();
   private final AtomicLong sequence = new AtomicLong();
@@ -60,21 +60,18 @@ public final class BesuObserverPlugin implements BesuPlugin {
 
   @Override
   public void start() {
-    final BesuEvents events =
-        services
-            .getService(BesuEvents.class)
-            .orElseThrow(() -> new IllegalStateException("BesuEvents service unavailable"));
-    final P2PService p2p =
-        services
-            .getService(P2PService.class)
-            .orElseThrow(() -> new IllegalStateException("P2PService unavailable"));
+    final BesuEvents events = services
+        .getService(BesuEvents.class)
+        .orElseThrow(() -> new IllegalStateException("BesuEvents service unavailable"));
+    final P2PService p2p = services
+        .getService(P2PService.class)
+        .orElseThrow(() -> new IllegalStateException("P2PService unavailable"));
 
     running.set(true);
-    senderThread =
-        Thread.ofPlatform()
-            .name("besu-observer-sender")
-            .daemon(true)
-            .start(new BatchSender(config, queue, running, this::healthObservation));
+    senderThread = Thread.ofPlatform()
+        .name("besu-observer-sender")
+        .daemon(true)
+        .start(new BatchSender(config, queue, running, this::healthObservation));
 
     eventListeners.add(
         new ListenerRegistration(
@@ -94,7 +91,8 @@ public final class BesuObserverPlugin implements BesuPlugin {
         new ListenerRegistration(
             events.addSyncStatusListener(this::onSyncStatus), events::removeSyncStatusListener));
 
-    // These public API subscriptions currently have no unsubscribe counterpart. Callbacks are
+    // These public API subscriptions currently have no unsubscribe counterpart.
+    // Callbacks are
     // therefore guarded by `running` and become no-ops after stop().
     p2p.subscribeConnect(this::onPeerConnected);
     p2p.subscribeDisconnect(this::onPeerDisconnected);
@@ -160,15 +158,14 @@ public final class BesuObserverPlugin implements BesuPlugin {
     emit(
         status
             .<ObservationPayload>map(
-                value ->
-                    new ObservationPayload.SyncStatus(
-                        true, value.getCurrentBlock(), value.getHighestBlock()))
+                value -> new ObservationPayload.SyncStatus(
+                    true, value.getCurrentBlock(), value.getHighestBlock()))
             .orElseGet(() -> new ObservationPayload.SyncStatus(false, null, null)));
   }
 
   private void onPeerConnected(final PeerConnection connection) {
-    final List<ObservationPayload.Capability> capabilities =
-        connection.getAgreedCapabilities().stream().map(BesuObserverPlugin::capability).toList();
+    final List<ObservationPayload.Capability> capabilities = connection.getAgreedCapabilities().stream()
+        .map(BesuObserverPlugin::capability).toList();
     emit(
         new ObservationPayload.PeerConnected(
             connection.getPeer().getId().toHexString(),
@@ -311,4 +308,3 @@ public final class BesuObserverPlugin implements BesuPlugin {
     }
   }
 }
-

@@ -13,8 +13,7 @@ record PluginConfig(
     Duration requestTimeout) {
 
   static PluginConfig fromEnvironment(final Map<String, String> environment) {
-    final String observer =
-        firstNonBlank(environment.get("BESU_OBSERVER_NODE"), environment.get("SERVICE_NAME"));
+    final String observer = firstNonBlank(environment.get("BESU_OBSERVER_NODE"), environment.get("SERVICE_NAME"));
     if (observer == null) {
       throw new IllegalArgumentException("BESU_OBSERVER_NODE or SERVICE_NAME must be set");
     }
@@ -25,11 +24,10 @@ record PluginConfig(
           "observer node must be a logical service name containing only letters, digits, '.', '_' or '-'");
     }
 
-    final URI collector =
-        URI.create(
-            environment.getOrDefault(
-                "BESU_OBSERVER_COLLECTOR_URL",
-                "http://collector:9080/api/v1/observations"));
+    final URI collector = URI.create(
+        environment.getOrDefault(
+            "BESU_OBSERVER_COLLECTOR_URL",
+            "http://collector:9080/api/v1/observations"));
     if (!("http".equalsIgnoreCase(collector.getScheme())
         || "https".equalsIgnoreCase(collector.getScheme()))) {
       throw new IllegalArgumentException("BESU_OBSERVER_COLLECTOR_URL must use HTTP or HTTPS");

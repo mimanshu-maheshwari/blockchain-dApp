@@ -13,4 +13,3 @@ record SimpleCapability(String name, int version) implements Capability {
     return version;
   }
 }
-

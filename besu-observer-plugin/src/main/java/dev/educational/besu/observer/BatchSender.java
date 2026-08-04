@@ -1,9 +1,5 @@
 package dev.educational.besu.observer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -13,8 +9,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 final class BatchSender implements Runnable {
   private static final Logger LOG = LoggerFactory.getLogger(BatchSender.class);
@@ -80,16 +82,14 @@ final class BatchSender implements Runnable {
 
   private void send(final List<ObservationEnvelope> batch) throws IOException, InterruptedException {
     final byte[] body = mapper.writeValueAsBytes(new ObservationBatch(batch));
-    final HttpRequest request =
-        HttpRequest.newBuilder(config.collectorUri())
-            .timeout(config.requestTimeout())
-            .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-            .build();
+    final HttpRequest request = HttpRequest.newBuilder(config.collectorUri())
+        .timeout(config.requestTimeout())
+        .header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+        .build();
     final HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
     if (response.statusCode() < 200 || response.statusCode() >= 300) {
       throw new IOException("collector returned HTTP " + response.statusCode() + " at " + Instant.now());
     }
   }
 }
-

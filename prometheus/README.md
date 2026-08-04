@@ -5,9 +5,11 @@
 Prerequisites: Docker with the repository Compose files.
 
 ```bash
-docker compose config --quiet
-# when the monitoring service is enabled:
-docker compose up -d prometheus
+./setup.sh init
+./setup.sh up
+./setup.sh status
 ```
+
+The generated Compose file includes Prometheus and generates scrape targets for every validator and RPC node. Validate it with `docker compose -f compose.generated.yaml config --quiet`.
 
 Keep `prometheus-data/` local; do not commit metric databases or logs.

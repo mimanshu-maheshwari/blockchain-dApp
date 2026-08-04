@@ -256,6 +256,10 @@ fn top_bar(ctx: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
             if let Some((number, _, count)) = &runtime.state.latest_block {
                 ui.label(format!("block #{number} · {count} tx"));
             }
+            ui.label(format!(
+                "recent tx {}",
+                runtime.state.recent_transaction_count()
+            ));
             ui.separator();
             if ui
                 .button(if runtime.paused { "Resume" } else { "Pause" })

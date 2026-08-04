@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
 class PluginConfigTest {
@@ -21,12 +22,11 @@ class PluginConfigTest {
         () -> PluginConfig.fromEnvironment(Map.of("SERVICE_NAME", "172.16.239.11")));
     assertThrows(
         IllegalArgumentException.class,
-        () ->
-            PluginConfig.fromEnvironment(
-                Map.of(
-                    "SERVICE_NAME",
-                    "validator1",
-                    "BESU_OBSERVER_COLLECTOR_URL",
-                    "http://user:secret@collector:9080/api/v1/observations")));
+        () -> PluginConfig.fromEnvironment(
+            Map.of(
+                "SERVICE_NAME",
+                "validator1",
+                "BESU_OBSERVER_COLLECTOR_URL",
+                "http://user:secret@collector:9080/api/v1/observations")));
   }
 }

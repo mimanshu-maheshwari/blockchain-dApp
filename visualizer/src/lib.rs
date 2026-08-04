@@ -32,17 +32,26 @@ pub fn run_web() {
         let result = async {
             let window = web_sys::window()
                 .ok_or_else(|| JsValue::from_str("Besu visualizer requires a browser Window"))?;
+
             let document = window.document().ok_or_else(|| {
                 JsValue::from_str("Besu visualizer could not access the browser Document")
             })?;
+
             let element = document
                 .get_element_by_id("besu-visualizer")
                 .ok_or_else(|| {
                     JsValue::from_str("Besu visualizer canvas #besu-visualizer was not found")
                 })?;
+
+            let _ = document
+                .get_element_by_id("besu-loader")
+                .ok_or_else(|| JsValue::from_str("Loader element not found : #besu-loader"))?;
+
             let canvas = element
                 .dyn_into::<web_sys::HtmlCanvasElement>()
                 .map_err(|_| JsValue::from_str("Element #besu-visualizer is not an HTML canvas"))?;
+
+            // Keep the accessible loader visible until WebRunner has started.
 
             eframe::WebRunner::new()
                 .start(
@@ -54,11 +63,30 @@ pub fn run_web() {
         }
         .await;
 
-        if let Err(error) = result {
-            web_sys::console::error_2(
-                &JsValue::from_str("Failed to start Besu visualizer:"),
-                &error,
-            );
+        match result {
+            Ok(()) => {
+                if let Some(loader) = web_sys::window()
+                    .and_then(|w| w.document())
+                    .and_then(|d| d.get_element_by_id("besu-loader"))
+                {
+                    let _ = loader.set_attribute("hidden", "");
+                }
+            }
+            Err(error) => {
+                if let Some(text) = web_sys::window()
+                    .and_then(|w| w.document())
+                    .and_then(|d| d.get_element_by_id("besu-loader-text"))
+                {
+                    text.set_text_content(Some(&format!(
+                        "Unable to start visualizer: {:?}",
+                        error
+                    )));
+                }
+                web_sys::console::error_2(
+                    &JsValue::from_str("Failed to start Besu visualizer:"),
+                    &error,
+                );
+            }
         }
     });
 }

@@ -1,8 +1,9 @@
 package dev.educational.besu.observer;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.UUID;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 record ObservationEnvelope(
@@ -14,5 +15,5 @@ record ObservationEnvelope(
     Instant collectorReceivedAt,
     String besuVersion,
     String pluginVersion,
-    ObservationPayload observation) {}
-
+    ObservationPayload observation) {
+}
