@@ -1,5 +1,6 @@
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -55,13 +56,27 @@ impl NetworkConfig {
         if self.p2p_port == 0 {
             bail!("--p2p-port must be non-zero");
         }
-        if !self.subnet.ends_with("/24") {
+        let (network, prefix) = self.subnet_parts()?;
+        if prefix != 24 || network.octets()[3] != 0 {
             bail!("--subnet must currently be an IPv4 /24 network");
         }
         if (self.validators as u32 + self.rpc_nodes as u32 + 32) > 254 {
             bail!("requested nodes exceed subnet capacity");
         }
         Ok(())
+    }
+    pub fn subnet_parts(&self) -> Result<(Ipv4Addr, u8)> {
+        let (address, prefix) = self.subnet.split_once('/').context("subnet must be CIDR")?;
+        let ip: Ipv4Addr = address.parse().context("subnet must be an IPv4 address")?;
+        let prefix: u8 = prefix.parse().context("subnet prefix must be numeric")?;
+        Ok((ip, prefix))
+    }
+    pub fn node_ip(&self, ordinal: u16) -> Result<Ipv4Addr> {
+        let (network, _) = self.subnet_parts()?;
+        let mut octets = network.octets();
+        octets[3] =
+            u8::try_from(ordinal).map_err(|_| anyhow::anyhow!("subnet address overflow"))?;
+        Ok(Ipv4Addr::from(octets))
     }
     pub fn config_dir(&self) -> PathBuf {
         self.root.join("config")

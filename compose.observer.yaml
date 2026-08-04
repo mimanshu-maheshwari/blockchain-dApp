@@ -1,3 +1,5 @@
+# LEGACY STATIC OBSERVER EXAMPLE: paired with compose.yaml and its fixed node names.
+# For dynamic observer deployments use ./setup.sh up --observer after ./setup.sh init/render.
 # Optional phase-two deployment.
 # Build the exact Besu 26.7.0 plugin first:
 #   ./besu-observer-plugin/build-plugin.sh

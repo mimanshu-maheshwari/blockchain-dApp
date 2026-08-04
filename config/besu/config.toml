@@ -1,3 +1,5 @@
+# LEGACY STATIC EXAMPLE: this config is for the checked-in four-validator/one-RPC Compose example.
+# The Rust besu-net CLI generates the runtime config for dynamic deployments.
 genesis-file = "/config/genesis.json"
 node-private-key-file = "/data/key"
 logging = "INFO"

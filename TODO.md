@@ -53,6 +53,17 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 - [x] Validate both the default Compose model and the pinned observer-profile model.
 - [x] Add the Rust `besu-net` CLI for dynamic validator/RPC generation and lifecycle operations, with the legacy setup preserved under `scripts/setup-legacy.sh`.
 
+## Dynamic topology hardening
+
+- [x] Classify RPC clients from the manifest role so rpcnode1/rpcnode2 and other generated IDs work.
+- [x] Label tracked Compose, Besu, and Prometheus files as legacy static examples.
+- [x] Generate runtime Besu config and host allowlists from the requested topology.
+- [x] Derive node addresses and p2p-host selection from a custom subnet.
+- [x] Serve the current generated network manifest from the gateway without stale build output.
+- [x] Add generated Prometheus exposure and Grafana provisioning.
+- [x] Refuse startup when generated topology/network state does not match the requested configuration.
+- [x] Remove container-owned generated node data during destroy.
+
 ## MVP work
 
 - [x] Pass 15 native visualizer tests, wasm32-unknown-unknown checking, and a Trunk release build.

@@ -1,4 +1,5 @@
 # Generated Besu network artifacts
+config/besu/config.generated.toml
 config/nodes/
 config/besu/networkFiles/
 config/besu/genesis.json
@@ -54,3 +55,5 @@ compose.observer.generated.yaml
 Caddyfile.generated
 prometheus.generated.yml
 visualizer/.cargo/
+
+.runtime/grafana/

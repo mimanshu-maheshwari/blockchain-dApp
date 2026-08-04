@@ -467,7 +467,9 @@ impl NodeClient {
     }
 
     fn is_rpcnode(&self) -> bool {
-        self.definition.id == "rpcnode"
+        // Node identity is generated dynamically (rpcnode1, rpcnode2, ...).
+        // Use the manifest role instead of relying on one legacy ID.
+        self.definition.role == NodeRole::Rpc
     }
 
     fn maybe_live(&mut self, now: f64, output: &mut Vec<Observation>) {
@@ -651,5 +653,12 @@ mod tests {
         assert!(base.ready(validator.is_rpcnode()));
         assert!(rpcnode.is_rpcnode());
         assert!(!validator.is_rpcnode());
+    }
+
+    #[test]
+    fn every_manifest_rpc_role_owns_global_queries() {
+        for id in ["rpcnode1", "rpcnode2", "gateway-rpc"] {
+            assert!(client(id, NodeRole::Rpc).is_rpcnode());
+        }
     }
 }

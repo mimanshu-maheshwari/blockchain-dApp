@@ -76,6 +76,12 @@ Useful commands:
 
 Generated runtime files are ignored by Git. The original shell implementation is preserved byte-for-byte at [`scripts/setup-legacy.sh`](scripts/setup-legacy.sh) as a recovery fallback for the historical four-validator/one-RPC setup.
 
+### Static files versus generated deployments
+
+`compose.yaml`, `compose.observer.yaml`, `config/besu/config.toml`, and `prometheus/prometheus.yml` are intentionally retained as legacy, fixed-topology examples. They contain validator1–validator4/rpcnode names and are not the source of truth for a custom network. Do not start them directly when using dynamic node counts. The supported path is `./setup.sh init` followed by `./setup.sh up`, which creates the ignored `compose.generated.yaml`, observer overlay, runtime Besu configuration, manifest, and Prometheus targets. Use `./setup.sh render --force` only to regenerate the same topology; changing counts or subnet requires `destroy --yes` first.
+
+After changing the topology, restart the generated gateway so `/network-manifest.json` reflects the newly generated manifest; never commit that generated file.
+
 ## Verify the network
 
 The generated manifest gives every node same-origin gateway paths. For the default topology, use the first RPC node:
@@ -105,10 +111,9 @@ RPC nodes also receive distinct loopback ports in generated Compose: `8545`, `85
 
 The observer plugin reports node-local events and received peer messages to the Rust collector. It does not claim that an incoming peer is the global sender or QBFT proposer.
 
-Build the plugin first:
+Observer startup builds the plugin automatically when the JAR is missing:
 
 ```bash
-./besu-observer-plugin/build-plugin.sh
 ./setup.sh up --observer
 ```
 
@@ -141,7 +146,7 @@ Normal stop, preserving chain data:
 ./setup.sh down
 ```
 
-Full reset, deleting generated keys and chain state:
+Full reset, deleting generated keys and chain state. This also removes Docker-owned database files through a short-lived root container:
 
 ```bash
 ./setup.sh destroy --yes
