@@ -121,6 +121,8 @@ curl -s -X POST "$RPC" -H 'Content-Type: application/json' --data '{"jsonrpc":"2
 
 HTTP routes are `/rpc/validator1` through `/rpc/validator4` and `/rpc/rpcnode`. WebSocket routes are `/ws/validator1` through `/ws/validator4` and `/ws/rpcnode`; Caddy proxies upgrades to the matching Besu service. The generated `config/network-manifest.json` records these same-origin paths; rebuild after regenerating it.
 
+The base Compose file also publishes rpcnode directly on loopback: JSON-RPC `http://127.0.0.1:8545`, WebSocket `ws://127.0.0.1:8546`, and GraphQL `http://127.0.0.1:8547`. MetaMask can use `http://127.0.0.1:8545` with chain ID `1337`; the Caddy URL `http://localhost:8080/rpc/rpcnode` remains the browser-friendly alternative.
+
 ## Hardhat example contract
 
 ```bash
