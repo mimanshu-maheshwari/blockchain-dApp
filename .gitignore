@@ -50,6 +50,7 @@ visualizer/dist/
 .runtime/
 tools/besu-net/target/
 compose.generated.yaml
+compose.observer.generated.yaml
 Caddyfile.generated
 prometheus.generated.yml
 visualizer/.cargo/

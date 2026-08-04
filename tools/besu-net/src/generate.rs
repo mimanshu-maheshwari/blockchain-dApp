@@ -263,14 +263,17 @@ fn observer_node_block(id: &str) -> String {
     format!("  {id}:\n    environment:\n      BESU_OBSERVER_NODE: {id}\n      BESU_OBSERVER_COLLECTOR_URL: http://collector:9080/api/v1/observations\n    volumes:\n      - type: bind\n        source: ./besu-observer-plugin/build/libs/besu-observer-plugin-0.1.0.jar\n        target: /opt/besu/plugins/besu-observer-plugin.jar\n        read_only: true\n    depends_on:\n      collector:\n        condition: service_started\n    networks:\n      - test-besu-network\n      - besu-observer-network\n")
 }
 fn caddyfile(m: &Manifest) -> String {
-    let mut s =
-        String::from(":80 {\n  root * /srv\n  @health path /healthz\n  respond @health ok 200\n  handle_path /collector/* { reverse_proxy collector:9080 }\n");
+    let mut s = String::from(":80 {\n  root * /srv\n  @health path /healthz\n  respond @health ok 200\n  handle_path /collector/* {\n    reverse_proxy collector:9080\n  }\n");
     for n in &m.nodes {
-        s.push_str(&format!("  handle_path /rpc/{}* {{ reverse_proxy {}:8545 }}\n  handle_path /ws/{}* {{ reverse_proxy {}:8546 }}\n", n.id, n.id, n.id, n.id));
+        s.push_str(&format!(
+            "  handle_path /rpc/{}* {{\n    reverse_proxy {}:8545\n  }}\n  handle_path /ws/{}* {{\n    reverse_proxy {}:8546\n  }}\n",
+            n.id, n.id, n.id, n.id
+        ));
     }
     s.push_str("  file_server\n}\n");
     s
 }
+
 fn prometheus(m: &Manifest) -> String {
     let targets = m
         .nodes

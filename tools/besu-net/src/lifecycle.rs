@@ -14,7 +14,11 @@ pub fn compose(root: &Path, action: &str, observer: bool, extra: &[String]) -> R
             "observer",
         ]);
     }
-    cmd.arg(action).args(extra);
+    cmd.arg(action);
+    if action == "up" {
+        cmd.arg("-d");
+    }
+    cmd.args(extra);
     let status = cmd.status()?;
     if !status.success() {
         bail!("docker compose {action} failed");
