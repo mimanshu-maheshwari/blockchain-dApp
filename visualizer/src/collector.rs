@@ -95,6 +95,9 @@ enum Payload {
         #[allow(dead_code)]
         event_type: String,
     },
+    TransactionAdded {
+        transaction_hash: String,
+    },
     ObserverHealth {
         queue_depth: usize,
         dropped_since_start: u64,
@@ -217,6 +220,9 @@ fn convert(e: Envelope, now: f64) -> Option<Observation> {
             hash: block_hash,
             transaction_count,
         },
+        Payload::TransactionAdded { transaction_hash } => ObservationKind::TransactionAdded {
+            hash: transaction_hash,
+        },
         Payload::ObserverHealth {
             queue_depth,
             dropped_since_start,
@@ -287,6 +293,16 @@ mod tests {
             ObservationKind::BlockAccepted { number: 3, .. }
         ));
     }
+    #[test]
+    fn parses_transaction_added() {
+        let json = r#"{"observations":[{"observer_node":"validator1","plugin_boot_id":"b","sequence":1,"observed_at":"now","observation":{"kind":"transaction_added","transaction_hash":"0xtx"}}]}"#;
+        let items = parse_snapshot(json, 1.0).unwrap();
+        assert!(matches!(
+            items[0].kind,
+            ObservationKind::TransactionAdded { .. }
+        ));
+    }
+
     #[test]
     fn stream_gap_is_control_signal() {
         assert_eq!(

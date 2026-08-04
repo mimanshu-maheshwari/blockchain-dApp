@@ -100,6 +100,16 @@ impl NetworkState {
             ObservationKind::HeadObserved { number, hash } => {
                 node.latest_head = Some((*number, hash.clone()))
             }
+            ObservationKind::TransactionAdded { hash } => {
+                node.pending_seen.insert(hash.clone());
+                self.push_animation(Animation {
+                    node: node_id.clone(),
+                    peer: None,
+                    kind: AnimationKind::LocalTx,
+                    started_at: at,
+                    label: Some("LOCAL TX ACCEPTED".into()),
+                });
+            }
             ObservationKind::PendingTransactionObserved { hash } => {
                 node.pending_seen.insert(hash.clone());
                 self.push_animation(Animation {

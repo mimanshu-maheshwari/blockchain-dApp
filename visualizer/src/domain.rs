@@ -66,6 +66,9 @@ pub enum ObservationKind {
     PendingTransactionObserved {
         hash: String,
     },
+    TransactionAdded {
+        hash: String,
+    },
     DroppedTransactionObserved {
         hash: String,
     },
@@ -161,6 +164,7 @@ impl ObservationKind {
             Self::PeerSnapshot { .. } => "peer snapshot",
             Self::HeadObserved { .. } => "local head observed",
             Self::PendingTransactionObserved { .. } => "local transaction observed",
+            Self::TransactionAdded { .. } => "local transaction accepted",
             Self::DroppedTransactionObserved { .. } => "dropped transaction",
             Self::CanonicalBlock { .. } => "local block accepted",
             Self::ValidatorSet { .. } => "validator set",
