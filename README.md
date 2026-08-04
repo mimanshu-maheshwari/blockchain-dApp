@@ -69,7 +69,7 @@ Useful commands:
 ./setup.sh logs --service validator1 --follow
 ./setup.sh down                  # stop containers; preserve chain data
 ./setup.sh reset --validators 5 --rpc-nodes 2
-./setup.sh destroy --yes         # remove generated containers, keys, and chain state
+./setup.sh destroy         # remove generated containers, keys, and chain state
 ```
 
 `init` refuses to overwrite existing generated node data unless you use `--force`. Use `down`/`up` for a normal restart and `destroy`/`init` only when you want a new chain.
@@ -78,7 +78,7 @@ Generated runtime files are ignored by Git. The original shell implementation is
 
 ### Static files versus generated deployments
 
-`compose.yaml`, `compose.observer.yaml`, `config/besu/config.toml`, and `prometheus/prometheus.yml` are intentionally retained as legacy, fixed-topology examples. They contain validator1–validator4/rpcnode names and are not the source of truth for a custom network. Do not start them directly when using dynamic node counts. The supported path is `./setup.sh init` followed by `./setup.sh up`, which creates the ignored `compose.generated.yaml`, observer overlay, runtime Besu configuration, manifest, and Prometheus targets. Use `./setup.sh render --force` only to regenerate the same topology; changing counts or subnet requires `destroy --yes` first.
+`compose.yaml`, `compose.observer.yaml`, `config/besu/config.toml`, and `prometheus/prometheus.yml` are intentionally retained as legacy, fixed-topology examples. They contain validator1–validator4/rpcnode names and are not the source of truth for a custom network. Do not start them directly when using dynamic node counts. The supported path is `./setup.sh init` followed by `./setup.sh up`, which creates the ignored `compose.generated.yaml`, observer overlay, runtime Besu configuration, manifest, and Prometheus targets. Use `./setup.sh render --force` only to regenerate the same topology; changing counts or subnet requires `destroy` first.
 
 After changing the topology, restart the generated gateway so `/network-manifest.json` reflects the newly generated manifest; never commit that generated file.
 
@@ -149,7 +149,7 @@ Normal stop, preserving chain data:
 Full reset, deleting generated keys and chain state. This also removes Docker-owned database files through a short-lived root container:
 
 ```bash
-./setup.sh destroy --yes
+./setup.sh destroy
 ./setup.sh init --validators 4 --rpc-nodes 1
 ./setup.sh up
 ```

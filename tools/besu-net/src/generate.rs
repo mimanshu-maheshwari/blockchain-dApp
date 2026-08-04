@@ -18,7 +18,7 @@ pub fn render(cfg: &NetworkConfig, prepare_dirs: bool) -> Result<()> {
     if metadata.exists() {
         let existing: Value = serde_json::from_str(&fs::read_to_string(&metadata)?)?;
         if existing != requested {
-            bail!("existing generated topology differs; run destroy --yes before creating a different network");
+            bail!("existing generated topology differs; run destroy before creating a different network");
         }
         if !cfg.force {
             bail!("generated topology already exists; use --force to re-render or destroy first");

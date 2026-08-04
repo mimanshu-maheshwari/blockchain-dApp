@@ -33,10 +33,7 @@ pub fn compose(root: &Path, action: &str, observer: bool, extra: &[String]) -> R
     Ok(())
 }
 
-pub fn destroy(root: &Path, yes: bool) -> Result<()> {
-    if !yes {
-        bail!("destroy removes generated state; rerun with --yes");
-    }
+pub fn destroy(root: &Path) -> Result<()> {
     if root.join("compose.generated.yaml").exists() {
         let _ = compose(root, "down", true, &[]);
     }
@@ -190,7 +187,7 @@ fn validate_existing_network(root: &Path) -> Result<()> {
             let actual = String::from_utf8_lossy(&output.stdout).trim().to_owned();
             if let Some(want) = expected.get("subnet").and_then(|v| v.as_str()) {
                 if !actual.is_empty() && actual != want {
-                    bail!("Docker network test-besu-network has subnet {actual}, but generated topology requires {want}; run destroy --yes first");
+                    bail!("Docker network test-besu-network has subnet {actual}, but generated topology requires {want}; run destroy first");
                 }
             }
         }

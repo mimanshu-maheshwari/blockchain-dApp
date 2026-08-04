@@ -26,7 +26,7 @@ enum Command {
     Check,
     Up(ComposeArgs),
     Down(ComposeArgs),
-    Destroy(DestroyArgs),
+    Destroy,
     Reset(NetworkArgs),
     Status(ComposeArgs),
     Logs(LogsArgs),
@@ -57,12 +57,6 @@ struct ComposeArgs {
 }
 
 #[derive(Args, Debug, Clone)]
-struct DestroyArgs {
-    #[arg(long)]
-    yes: bool,
-}
-
-#[derive(Args, Debug, Clone)]
 struct LogsArgs {
     #[arg(long)]
     service: Option<String>,
@@ -87,7 +81,7 @@ fn main() -> Result<()> {
             generate::render(&cfg, false)?;
         }
         Command::Reset(args) => {
-            lifecycle::destroy(&root, true)?;
+            lifecycle::destroy(&root)?;
             let cfg = NetworkConfig::from_args(&root, args)?;
             generate::render(&cfg, true)?;
         }
@@ -105,7 +99,7 @@ fn main() -> Result<()> {
             }
             lifecycle::compose(&root, "logs", false, &extra)?;
         }
-        Command::Destroy(args) => lifecycle::destroy(&root, args.yes)?,
+        Command::Destroy => lifecycle::destroy(&root)?,
         Command::Manifest => {
             let path = root.join("config/network-manifest.json");
             println!("{}", std::fs::read_to_string(path)?);
