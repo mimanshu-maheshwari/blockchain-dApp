@@ -31,3 +31,17 @@ javascript-app/frontend/src/SimpleStorage.json
 besu-observer-plugin/.besu-dist/
 
 prometheus/prometheus-data/
+
+# Local Codex/agent state
+.agents/
+skills-lock.json
+
+# IDE and local Java/Gradle state
+**/.classpath
+**/.project
+**/.settings/
+**/.gradle/
+**/bin/
+
+# Generated visualizer bundle (rebuild with Trunk)
+visualizer/dist/
