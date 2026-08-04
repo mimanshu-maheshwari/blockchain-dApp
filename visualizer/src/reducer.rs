@@ -1,0 +1,478 @@
+use crate::domain::*;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+const HISTORY_LIMIT: usize = 2_000;
+const ANIMATION_LIMIT: usize = 500;
+const ANIMATION_SECONDS: f64 = 1.8;
+const STALE_SECONDS: f64 = 5.0;
+
+#[derive(Debug)]
+pub struct NetworkState {
+    pub manifest: NetworkManifest,
+    pub nodes: BTreeMap<NodeId, NodeSnapshot>,
+    pub timeline: VecDeque<TimelineEntry>,
+    pub animations: VecDeque<Animation>,
+    pub dropped_local_events: u64,
+    pub latest_block: Option<(u64, String, usize)>,
+    pub current_validators: BTreeSet<String>,
+    pub pending_validators: BTreeSet<String>,
+    pub completed_rounds: BTreeMap<u64, Option<u64>>,
+    pub signer_metrics: BTreeMap<u64, Vec<String>>,
+    next_sequence: u64,
+}
+
+impl NetworkState {
+    pub fn new(manifest: NetworkManifest) -> Self {
+        let nodes = manifest
+            .nodes
+            .iter()
+            .map(|node| (node.id.clone(), NodeSnapshot::default()))
+            .collect();
+        Self {
+            manifest,
+            nodes,
+            timeline: VecDeque::new(),
+            animations: VecDeque::new(),
+            dropped_local_events: 0,
+            latest_block: None,
+            current_validators: BTreeSet::new(),
+            pending_validators: BTreeSet::new(),
+            completed_rounds: BTreeMap::new(),
+            signer_metrics: BTreeMap::new(),
+            next_sequence: 0,
+        }
+    }
+
+    pub fn apply(&mut self, observation: Observation) {
+        let node_id = observation.observer_node.clone();
+        let at = observation.browser_received_at;
+        let node = self.nodes.entry(node_id.clone()).or_default();
+        if !matches!(observation.kind, ObservationKind::TransportIssue { .. }) {
+            node.last_observed_at = Some(at);
+        }
+
+        match &observation.kind {
+            ObservationKind::PeerSnapshot { peers } => {
+                let old = std::mem::replace(&mut node.peers, peers.clone());
+                for peer in peers.difference(&old) {
+                    self.push_animation(Animation {
+                        node: node_id.clone(),
+                        peer: Some(peer.clone()),
+                        kind: AnimationKind::PeerAdded,
+                        started_at: at,
+                    });
+                }
+                for peer in old.difference(peers) {
+                    self.push_animation(Animation {
+                        node: node_id.clone(),
+                        peer: Some(peer.clone()),
+                        kind: AnimationKind::PeerRemoved,
+                        started_at: at,
+                    });
+                }
+            }
+            ObservationKind::HeadObserved { number, hash } => {
+                node.latest_head = Some((*number, hash.clone()))
+            }
+            ObservationKind::PendingTransactionObserved { hash } => {
+                node.pending_seen.insert(hash.clone());
+                self.push_animation(Animation {
+                    node: node_id.clone(),
+                    peer: None,
+                    kind: AnimationKind::PendingTx,
+                    started_at: at,
+                });
+            }
+            ObservationKind::DroppedTransactionObserved { hash } => {
+                node.pending_seen.remove(hash);
+                self.push_animation(Animation {
+                    node: node_id.clone(),
+                    peer: None,
+                    kind: AnimationKind::DroppedTx,
+                    started_at: at,
+                });
+            }
+            ObservationKind::CanonicalBlock {
+                number,
+                hash,
+                transaction_count,
+            } => {
+                self.latest_block = Some((*number, hash.clone(), *transaction_count));
+                node.pending_seen.clear();
+                self.push_animation(Animation {
+                    node: node_id.clone(),
+                    peer: None,
+                    kind: AnimationKind::Block,
+                    started_at: at,
+                });
+            }
+            ObservationKind::ValidatorSet { current, pending } => {
+                if let Some(current) = current {
+                    self.current_validators = current.clone();
+                }
+                if let Some(pending) = pending {
+                    self.pending_validators = pending.clone();
+                }
+            }
+            ObservationKind::SignerMetrics {
+                block_number,
+                signers,
+            } => {
+                self.signer_metrics.insert(*block_number, signers.clone());
+            }
+            ObservationKind::CompletedRound {
+                block_number,
+                round,
+            } => {
+                self.completed_rounds.insert(*block_number, *round);
+            }
+            ObservationKind::TransportStatus { state, detail } => {
+                node.transport = *state;
+                node.transport_detail = detail.clone();
+            }
+            ObservationKind::TransportIssue { detail } => {
+                node.transport_detail = Some(detail.clone());
+            }
+        }
+
+        self.next_sequence += 1;
+        if self.timeline.len() == HISTORY_LIMIT {
+            self.timeline.pop_front();
+            self.dropped_local_events += 1;
+        }
+        self.timeline.push_back(TimelineEntry {
+            sequence: self.next_sequence,
+            observation,
+        });
+    }
+
+    fn push_animation(&mut self, animation: Animation) {
+        if self.animations.len() == ANIMATION_LIMIT {
+            self.animations.pop_front();
+            self.dropped_local_events += 1;
+        }
+        self.animations.push_back(animation);
+    }
+
+    pub fn tick(&mut self, now: f64) {
+        self.animations
+            .retain(|animation| now - animation.started_at <= ANIMATION_SECONDS);
+        for node in self.nodes.values_mut() {
+            if matches!(
+                node.transport,
+                TransportState::Live | TransportState::Reconciling
+            ) && node
+                .last_observed_at
+                .is_some_and(|last| now - last > STALE_SECONDS)
+            {
+                node.transport = TransportState::Stale;
+            }
+        }
+    }
+
+    pub fn observed_edges(&self) -> BTreeMap<(NodeId, NodeId), BTreeSet<NodeId>> {
+        let mut edges = BTreeMap::new();
+        for (observer, snapshot) in &self.nodes {
+            if snapshot.transport != TransportState::Live {
+                continue;
+            }
+            for peer in &snapshot.peers {
+                if !self.nodes.contains_key(peer) {
+                    continue;
+                }
+                let key = if observer < peer {
+                    (observer.clone(), peer.clone())
+                } else {
+                    (peer.clone(), observer.clone())
+                };
+                edges
+                    .entry(key)
+                    .or_insert_with(BTreeSet::new)
+                    .insert(observer.clone());
+            }
+        }
+        edges
+    }
+
+    pub fn clear_history(&mut self) {
+        self.timeline.clear();
+        self.animations.clear();
+        self.dropped_local_events = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest() -> NetworkManifest {
+        NetworkManifest {
+            chain_id: 1,
+            nodes: vec![
+                NodeDefinition {
+                    id: "a".into(),
+                    display_name: "a".into(),
+                    role: NodeRole::Validator,
+                    validator_address: None,
+                    enode_id: None,
+                    rpc_url: String::new(),
+                    ws_url: String::new(),
+                },
+                NodeDefinition {
+                    id: "b".into(),
+                    display_name: "b".into(),
+                    role: NodeRole::Validator,
+                    validator_address: None,
+                    enode_id: None,
+                    rpc_url: String::new(),
+                    ws_url: String::new(),
+                },
+            ],
+        }
+    }
+
+    fn observation(node: &str, at: f64, kind: ObservationKind) -> Observation {
+        Observation {
+            observer_node: node.into(),
+            browser_received_at: at,
+            source_timestamp: None,
+            provenance: Provenance::ObservedRpc,
+            kind,
+        }
+    }
+
+    #[test]
+    fn undirected_edge_preserves_observers() {
+        let mut state = NetworkState::new(manifest());
+        state.apply(observation(
+            "a",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "b",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            1.0,
+            ObservationKind::PeerSnapshot {
+                peers: BTreeSet::from(["b".into()]),
+            },
+        ));
+        state.apply(observation(
+            "b",
+            1.1,
+            ObservationKind::PeerSnapshot {
+                peers: BTreeSet::from(["a".into()]),
+            },
+        ));
+        assert_eq!(
+            state.observed_edges()[&("a".into(), "b".into())],
+            BTreeSet::from(["a".into(), "b".into()])
+        );
+    }
+
+    #[test]
+    fn staleness_is_explicit() {
+        let mut state = NetworkState::new(manifest());
+        state.apply(observation(
+            "a",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "b",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            1.0,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.tick(7.0);
+        assert_eq!(state.nodes["a"].transport, TransportState::Stale);
+    }
+
+    #[test]
+    fn pending_transactions_are_deduplicated_by_hash() {
+        let mut state = NetworkState::new(manifest());
+        state.apply(observation(
+            "a",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "b",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        let kind = ObservationKind::PendingTransactionObserved {
+            hash: "0x01".into(),
+        };
+        state.apply(observation("a", 1.0, kind.clone()));
+        state.apply(observation("a", 1.1, kind));
+        assert_eq!(state.nodes["a"].pending_seen.len(), 1);
+    }
+    #[test]
+    fn validator_snapshots_merge_without_clearing_each_other() {
+        let mut state = NetworkState::new(manifest());
+        state.apply(observation(
+            "a",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "b",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            1.0,
+            ObservationKind::ValidatorSet {
+                current: Some(BTreeSet::from(["0xcurrent".into()])),
+                pending: None,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            2.0,
+            ObservationKind::ValidatorSet {
+                current: None,
+                pending: Some(BTreeSet::from(["0xpending".into()])),
+            },
+        ));
+        assert_eq!(
+            state.current_validators,
+            BTreeSet::from(["0xcurrent".into()])
+        );
+        assert_eq!(
+            state.pending_validators,
+            BTreeSet::from(["0xpending".into()])
+        );
+    }
+
+    #[test]
+    fn stale_observers_and_fresh_omissions_remove_edges() {
+        let mut state = NetworkState::new(manifest());
+        state.apply(observation(
+            "a",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "b",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            1.0,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            1.0,
+            ObservationKind::PeerSnapshot {
+                peers: BTreeSet::from(["b".into()]),
+            },
+        ));
+        assert_eq!(state.observed_edges().len(), 1);
+        state.tick(7.0);
+        assert!(state.observed_edges().is_empty());
+
+        state.apply(observation(
+            "a",
+            8.0,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            8.0,
+            ObservationKind::PeerSnapshot {
+                peers: BTreeSet::new(),
+            },
+        ));
+        assert!(state.observed_edges().is_empty());
+    }
+
+    #[test]
+    fn transport_errors_do_not_refresh_success_timestamp() {
+        let mut state = NetworkState::new(manifest());
+        state.apply(observation(
+            "a",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "b",
+            0.9,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            1.0,
+            ObservationKind::TransportStatus {
+                state: TransportState::Live,
+                detail: None,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            4.0,
+            ObservationKind::TransportIssue {
+                detail: "poll failed".into(),
+            },
+        ));
+        state.tick(7.0);
+        assert_eq!(state.nodes["a"].transport, TransportState::Stale);
+    }
+}

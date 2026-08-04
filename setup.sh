@@ -14,11 +14,11 @@ QBFT_CONFIG_FILE="${BESU_DIR}/qbftConfigFile.json"
 GENESIS_FILE="${BESU_DIR}/genesis.json"
 STATIC_NODES_FILE="${BESU_DIR}/static-nodes.json"
 BESU_ENV_FILE="${BESU_DIR}/.env"
+NETWORK_MANIFEST_FILE="$CONFIG_DIR/network-manifest.json"
 
 BESU="${BESU_BIN_PATH:-besu}"
 
 VALIDATOR_COUNT=4
-SUBNET_PREFIX="172.16.239"
 P2P_PORT="30303"
 
 log() {
@@ -51,6 +51,10 @@ require_command cp
 require_command rm
 require_command mkdir
 require_command chmod
+require_command awk
+require_command mktemp
+require_command mv
+require_command sed
 
 PROMETHEUS_DIR="${ROOT_DIR}/prometheus"
 PROMETHEUS_DATA_DIR="${PROMETHEUS_DIR}/prometheus-data"
@@ -139,7 +143,7 @@ RPC_KEY_FILE="${NODES_DIR}/rpcnode/key"
 generate_random_private_key > "${RPC_KEY_FILE}"
 chmod 600 "${RPC_KEY_FILE}"
 
-log "Generating static-nodes.json from validator keys and static Docker IPs"
+log "Generating static-nodes.json from validator keys and Compose service names"
 {
   echo "["
   for i in $(seq 1 "${VALIDATOR_COUNT}"); do
@@ -149,17 +153,89 @@ log "Generating static-nodes.json from validator keys and static Docker IPs"
     PUBKEY="$(tr -d '\r\n' < "${PUBKEY_FILE}")"
     PUBKEY="${PUBKEY#0x}"
 
-    IP="${SUBNET_PREFIX}.$((10 + i))"
+    ENODE_HOST="validator$i"
 
     COMMA=","
     if [[ "${i}" -eq "${VALIDATOR_COUNT}" ]]; then
       COMMA=""
     fi
 
-    echo "  \"enode://${PUBKEY}@${IP}:${P2P_PORT}\"${COMMA}"
+    echo "  \"enode://${PUBKEY}@${ENODE_HOST}:${P2P_PORT}\"${COMMA}"
   done
   echo "]"
 } > "${STATIC_NODES_FILE}"
+
+log "Generating non-secret browser network manifest"
+
+CHAIN_ID="$(
+  awk -F: '/"chainId"/ { value = $2; gsub(/[^0-9]/, "", value); print value; exit }' \
+    "$GENESIS_FILE"
+)"
+[[ -n "$CHAIN_ID" ]] || fail "Could not read chainId from $GENESIS_FILE"
+
+IDENTITY_TMP_DIR="$(mktemp -d "$CONFIG_DIR/.network-identity.XXXXXX")"
+trap 'rm -rf "$IDENTITY_TMP_DIR"' EXIT
+MANIFEST_TMP="$IDENTITY_TMP_DIR/network-manifest.json"
+
+{
+  echo "{"
+  echo '  "schema_version": 1,'
+  echo "  \"chain_id\": $CHAIN_ID,"
+  echo '  "nodes": ['
+
+  for i in $(seq 1 "$VALIDATOR_COUNT"); do
+    NODE_ID="validator$i"
+    KEY_FILE="$NODES_DIR/$NODE_ID/key"
+    PUBLIC_KEY_FILE="$NODES_DIR/$NODE_ID/key.pub"
+    ADDRESS_FILE="$IDENTITY_TMP_DIR/$NODE_ID.address"
+
+    "$BESU" public-key export-address \
+      --node-private-key-file="$KEY_FILE" \
+      --to="$ADDRESS_FILE"
+
+    ENODE_ID="$(tr -d '\r\n' < "$PUBLIC_KEY_FILE" | sed 's/^0x//')"
+    VALIDATOR_ADDRESS="$(tr -d '\r\n' < "$ADDRESS_FILE")"
+
+    HTTP_PORT="$((i * 10000 + 8545))"
+    WS_PORT="$((i * 10000 + 8546))"
+
+    cat <<EOF
+    {
+      "id": "$NODE_ID",
+      "display_name": "$NODE_ID",
+      "role": "validator",
+      "validator_address": "$VALIDATOR_ADDRESS",
+      "enode_id": "0x$ENODE_ID",
+      "rpc_url": "/rpc/$NODE_ID",
+      "ws_url": "/ws/$NODE_ID"
+    },
+EOF
+  done
+
+  RPC_PUBLIC_KEY_FILE="$IDENTITY_TMP_DIR/rpcnode.pub"
+  "$BESU" public-key export \
+    --node-private-key-file="$RPC_KEY_FILE" \
+    --to="$RPC_PUBLIC_KEY_FILE"
+  RPC_ENODE_ID="$(tr -d '\r\n' < "$RPC_PUBLIC_KEY_FILE" | sed 's/^0x//')"
+
+  cat <<EOF
+    {
+      "id": "rpcnode",
+      "display_name": "rpcnode",
+      "role": "rpc",
+      "validator_address": null,
+      "enode_id": "0x$RPC_ENODE_ID",
+      "rpc_url": "/rpc/rpcnode",
+      "ws_url": "/ws/rpcnode"
+    }
+  ]
+}
+EOF
+} > "$MANIFEST_TMP"
+
+mv "$MANIFEST_TMP" "$NETWORK_MANIFEST_FILE"
+rm -rf "$IDENTITY_TMP_DIR"
+trap - EXIT
 
 log "Validating generated files"
 [[ -f "${GENESIS_FILE}" ]] || fail "Missing ${GENESIS_FILE}"
@@ -171,6 +247,7 @@ for i in $(seq 1 "${VALIDATOR_COUNT}"); do
 done
 
 [[ -f "${NODES_DIR}/rpcnode/key" ]] || fail "Missing rpcnode key"
+[[ -f "$NETWORK_MANIFEST_FILE" ]] || fail "Missing browser network manifest"
 
 log "Generated files"
 echo "QBFT input:    ${QBFT_CONFIG_FILE}"
@@ -178,6 +255,7 @@ echo "Runtime config: ${BESU_DIR}/config.toml"
 echo "Genesis:       ${GENESIS_FILE}"
 echo "Static nodes:  ${STATIC_NODES_FILE}"
 echo "Node keys:     ${NODES_DIR}"
+echo "Web manifest:  $NETWORK_MANIFEST_FILE"
 
 log "Static nodes"
 cat "${STATIC_NODES_FILE}"

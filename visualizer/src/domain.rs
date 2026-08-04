@@ -1,0 +1,155 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+pub type NodeId = String;
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct NetworkManifest {
+    pub chain_id: u64,
+    pub nodes: Vec<NodeDefinition>,
+}
+
+impl NetworkManifest {
+    pub fn bundled() -> Self {
+        serde_json::from_str(include_str!("../network.example.json"))
+            .expect("bundled manifest must be valid")
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct NodeDefinition {
+    pub id: NodeId,
+    pub display_name: String,
+    pub role: NodeRole,
+    pub validator_address: Option<String>,
+    pub enode_id: Option<String>,
+    pub rpc_url: String,
+    pub ws_url: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum NodeRole {
+    Rpc,
+    Validator,
+    Observer,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub enum Provenance {
+    ObservedRpc,
+    ObservedPlugin,
+    Configured,
+    Inferred,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Observation {
+    pub observer_node: NodeId,
+    pub browser_received_at: f64,
+    pub source_timestamp: Option<u64>,
+    pub provenance: Provenance,
+    pub kind: ObservationKind,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ObservationKind {
+    PeerSnapshot {
+        peers: BTreeSet<NodeId>,
+    },
+    HeadObserved {
+        number: u64,
+        hash: String,
+    },
+    PendingTransactionObserved {
+        hash: String,
+    },
+    DroppedTransactionObserved {
+        hash: String,
+    },
+    CanonicalBlock {
+        number: u64,
+        hash: String,
+        transaction_count: usize,
+    },
+    ValidatorSet {
+        current: Option<BTreeSet<String>>,
+        pending: Option<BTreeSet<String>>,
+    },
+    SignerMetrics {
+        block_number: u64,
+        signers: Vec<String>,
+    },
+    CompletedRound {
+        block_number: u64,
+        round: Option<u64>,
+    },
+    TransportStatus {
+        state: TransportState,
+        detail: Option<String>,
+    },
+    TransportIssue {
+        detail: String,
+    },
+}
+
+impl ObservationKind {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::PeerSnapshot { .. } => "peer snapshot",
+            Self::HeadObserved { .. } => "head observed",
+            Self::PendingTransactionObserved { .. } => "pending transaction",
+            Self::DroppedTransactionObserved { .. } => "dropped transaction",
+            Self::CanonicalBlock { .. } => "canonical block",
+            Self::ValidatorSet { .. } => "validator set",
+            Self::SignerMetrics { .. } => "signer metrics",
+            Self::CompletedRound { .. } => "completed round",
+            Self::TransportStatus { .. } => "transport",
+            Self::TransportIssue { .. } => "transport issue",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub enum TransportState {
+    #[default]
+    Disconnected,
+    Connecting,
+    Subscribing,
+    Reconciling,
+    Live,
+    Stale,
+}
+
+#[derive(Clone, Debug)]
+pub struct TimelineEntry {
+    pub sequence: u64,
+    pub observation: Observation,
+}
+
+#[derive(Clone, Debug)]
+pub enum AnimationKind {
+    PendingTx,
+    DroppedTx,
+    Block,
+    PeerAdded,
+    PeerRemoved,
+}
+
+#[derive(Clone, Debug)]
+pub struct Animation {
+    pub node: NodeId,
+    pub peer: Option<NodeId>,
+    pub kind: AnimationKind,
+    pub started_at: f64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NodeSnapshot {
+    pub transport: TransportState,
+    pub transport_detail: Option<String>,
+    pub last_observed_at: Option<f64>,
+    pub peers: BTreeSet<NodeId>,
+    pub latest_head: Option<(u64, String)>,
+    pub pending_seen: BTreeSet<String>,
+}

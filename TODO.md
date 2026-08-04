@@ -1,0 +1,145 @@
+# Besu Network Visualizer
+
+Educational, read-only visualization of the local QBFT network.
+Accuracy takes priority over speculative animation: configured, observed, and inferred state must remain distinguishable.
+
+## Architecture
+
+### Stage 1 — MVP: direct Besu RPC
+
+    Browser egui/eframe WASM
+      └── visualizer-gateway:8080
+            ├── /ws/validator1 → validator1:8546
+            ├── /ws/validator2 → validator2:8546
+            ├── /ws/validator3 → validator3:8546
+            ├── /ws/validator4 → validator4:8546
+            └── /ws/rpcnode    → rpcnode:8546
+
+The browser observes heads, pending/dropped transactions, peers, validators, blocks, and signer metrics through each node's JSON-RPC/WebSocket endpoint.
+
+MVP accuracy boundary:
+
+- Show peer topology as sampled state reported by nodes.
+- Show which nodes observed a transaction or block; do not invent its peer-to-peer route.
+- Show a completed block's QBFT round only when it can be decoded accurately.
+- Do not label any value as the live active round.
+
+### Stage 2 — received peer-message observations
+
+    Besu observer plugin on each node
+      └── http://collector:9080
+            └── collector WebSocket
+                  └── egui/eframe WASM
+
+Docker-internal communication uses Compose service names (validator1–validator4, rpcnode, and collector). The base services use test-besu-network; the observer profile adds besu-observer-network for collector traffic. Browser-facing URLs use localhost.
+
+Phase two may animate Proposal, Prepare, Commit, and RoundChange messages only as “received from peer.” It must not claim globally complete sends or infer unavailable height/round data.
+
+Kafka is optional and deferred. Add it behind collector only when durable replay, multiple consumers, or longer retention is required.
+
+## Completed foundation
+
+- [x] Pin the Compose Besu default to 26.7.0.
+- [x] Keep node, monitoring, and collector ports internal; publish only the visualizer gateway.
+- [x] Restrict RPC namespaces and local browser origins.
+- [x] Generate a non-secret manifest with service identities and same-origin gateway paths.
+- [x] Generate validator static-peer endpoints using service DNS with Besu `--Xdns-enabled=true`.
+- [x] Add a Caddy gateway on `test-besu-network` for static assets, RPC, WS, and collector paths.
+- [x] Isolate observer collector traffic on `besu-observer-network` while attaching observer-enabled nodes and the gateway to both networks.
+- [x] Select the `test-besu-network` P2P address when Besu services are dual-homed.
+- [x] Add the Rust visualizer domain model, reducer, RPC fleet, graph rendering, inspectors, filters, reconnect handling, and bounded history.
+- [x] Add source implementations for the in-memory Rust collector and Besu observer plugin.
+- [x] Add a containerized collector and optional observer Compose override that requires the prebuilt Besu 26.7.0 plugin JAR.
+- [x] Validate both the default Compose model and the pinned observer-profile model.
+
+## MVP work
+
+- [x] Pass 15 native visualizer tests, wasm32-unknown-unknown checking, and a Trunk release build.
+- [x] Smoke-test the release build in headless Chrome against the gateway.
+- [x] Verify all five gateway HTTP/WS routes and live block progression.
+- [x] Deploy `SimpleStorage` through the gateway and verify bytecode on all five nodes.
+- [x] Verify chain height, validator set, block details, and signer metrics through live RPC.
+- [ ] Confirm bounded history, event-drop accounting, pause/filter/clear controls, pan/zoom, dragging, and inspectors in-browser.
+- [ ] Add automated browser testing with a mock WebSocket JSON-RPC server.
+- [ ] Run the full live acceptance scenario against a freshly generated five-node network.
+
+## Phase-two work
+
+- [x] Build the plugin against Besu 26.7.0/JDK 25 and pass all 5 plugin tests.
+- [x] Pass all 4 collector tests for ingestion, deduplication, snapshots, validation, and bounded history.
+- [x] Start observer profile on the isolated network; all five plugins registered and collector snapshot contained 342 observations.
+- [ ] Add a collector snapshot/WebSocket data source to the visualizer without changing reducer semantics.
+- [ ] Render deduplicated sender-to-receiver animations labeled “received from peer.”
+- [ ] Surface plugin queue drops, observer sequence gaps, raw-only decoding, reconnects, and incomplete history.
+- [x] Run live observer acceptance across validator1–validator4.
+
+## Deferred
+
+- [ ] Decide whether Kafka-backed persistence/replay is justified after the direct-RPC and collector paths are working.
+- [ ] Add authentication, TLS, public-hosting safeguards, durable history, and operational monitoring before treating this as a production debugging tool.
+
+## Documentation and shutdown status
+
+- [x] Document beginner start, verify, stop, restart, and full-reset steps in README.md.
+- [x] Document the observer overlay shutdown command and the network Resource is still in use recovery.
+- [x] Explain that docker compose down preserves chain data, while setup.sh regenerates the local network.
+- [x] Validate README.md with git diff --check.
+- [x] Decide to keep the observer overlay separate: it changes Besu startup options, requires a separately built plugin JAR, and owns the dedicated observer network.
+
+## GitHub publishing checklist
+
+### Safe to push
+
+Push the source, configuration templates, and documentation:
+
+- README.md, TODO.md, .gitignore, .markdownlint.json
+- compose.yaml, compose.observer.yaml, setup.sh
+- config/besu/config.toml
+- config/besu/qbftConfigFile.json and its tracked .bkp file
+- config/network-manifest.example.json
+- besu-observer-plugin/ source and build files, excluding generated directories listed below
+- collector/ source, tests/fixtures, Cargo.toml, Cargo.lock, Dockerfile, and README
+- visualizer/ Rust source, Cargo.toml, Cargo.lock, Trunk.toml, Caddyfile, HTML, and example network configuration
+- javascript-app/hardhat.config.js and the existing contract, scripts, package manifests, and lockfiles
+- Other pre-existing tracked application files that contain no credentials
+
+Before committing, inspect the staged file list:
+
+```bash
+git status --short
+git diff --cached --name-only
+```
+
+### Do not push
+
+Never commit secrets, private keys, generated chain state, or local build output:
+
+- config/besu/.env, javascript-app/.env, or any other .env file
+- config/nodes/, config/besu/networkFiles/, generated genesis.json, static-nodes.json, and config/network-manifest.json
+- besu-observer-plugin/.besu-dist/, besu-observer-plugin/build/, and generated plugin JARs
+- collector/target/, visualizer/target/, Java target/ directories, and any **/build/ output
+- **/node_modules/, javascript-app/artifacts/, and javascript-app/cache/
+- visualizer/dist/ and generated network-manifest.json (rebuild with Trunk)
+- prometheus/prometheus-data/, logs, screenshots, and temporary files
+- .agents/, .codex/, editor metadata, and machine-specific tooling state
+
+Use git add with explicit paths rather than git add . until the first clean commit has been reviewed.
+
+## Remaining TODO guidance
+
+The unchecked items are intentional; none blocks the current educational MVP or the commit.
+
+### Keep for the next MVP/release pass
+
+- In-browser controls and inspector verification: needed to confirm the UI behaves correctly for users, although the current headless smoke test already proves the app loads.
+- A freshly generated five-node acceptance run: recommended before publishing a release because it validates setup from a clean state rather than reused local data.
+- Automated browser tests: recommended regression protection, but not required to run the current demo.
+
+### Needed only to make observer mode visible in the visualizer
+
+- Add the collector snapshot/WebSocket data source, received-peer animations, and queue/sequence-gap indicators if observer mode is meant to drive the UI. They can remain unchecked while the collector is consumed manually through its gateway endpoint.
+
+### Defer safely
+
+- Kafka persistence/replay is optional for the current bounded, educational observer and can wait until durable history or multiple consumers are needed.
+- Authentication, TLS, public-hosting safeguards, durable history, and operational monitoring are not needed for a local demo, but are mandatory before calling this a trustworthy live operations tool.

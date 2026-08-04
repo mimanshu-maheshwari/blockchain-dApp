@@ -3,6 +3,7 @@ config/nodes/
 config/besu/networkFiles/
 config/besu/genesis.json
 config/besu/static-nodes.json
+config/network-manifest.json
 
 # Local env
 config/besu/.env
@@ -27,5 +28,6 @@ javascript-app/frontend/src/SimpleStorage.json
 
 **/target
 **/build
+besu-observer-plugin/.besu-dist/
 
 prometheus/prometheus-data/

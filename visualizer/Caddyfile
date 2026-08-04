@@ -1,0 +1,48 @@
+:80 {
+    root * /srv
+
+    route {
+        @health path /healthz
+        respond @health "ok" 200
+
+        handle_path /collector/* {
+            reverse_proxy collector:9080
+        }
+
+        handle_path /rpc/validator1* {
+            reverse_proxy validator1:8545
+        }
+        handle_path /rpc/validator2* {
+            reverse_proxy validator2:8545
+        }
+        handle_path /rpc/validator3* {
+            reverse_proxy validator3:8545
+        }
+        handle_path /rpc/validator4* {
+            reverse_proxy validator4:8545
+        }
+        handle_path /rpc/rpcnode* {
+            reverse_proxy rpcnode:8545
+        }
+
+        handle_path /ws/validator1* {
+            reverse_proxy validator1:8546
+        }
+        handle_path /ws/validator2* {
+            reverse_proxy validator2:8546
+        }
+        handle_path /ws/validator3* {
+            reverse_proxy validator3:8546
+        }
+        handle_path /ws/validator4* {
+            reverse_proxy validator4:8546
+        }
+        handle_path /ws/rpcnode* {
+            reverse_proxy rpcnode:8546
+        }
+
+        handle {
+            file_server
+        }
+    }
+}

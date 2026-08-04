@@ -1,181 +1,176 @@
-# Create a dApp
+# Besu QBFT network and egui visualizer
 
-## Create a private chain
+This repository runs a five-node Hyperledger Besu QBFT development network and an educational egui/eframe WebAssembly visualizer. The default deployment uses one Docker Compose project and one browser-facing endpoint:
 
-### Using docker compose 
-- create the nodes: `setup.sh`
-- run `docker compose up` for running nodes
-- run checks: 
+```text
+browser -> http://localhost:8080 (Caddy)
+                    |-- /rpc/<service> -> <service>:8545
+                    |-- /ws/<service>  -> <service>:8546
+                    `-- /collector/*   -> collector:9080 (observer profile)
+```
+
+Besu nodes, monitoring, and Caddy join the `test-besu-network` Docker network. When the observer profile is enabled, Besu nodes and Caddy also join the dedicated `besu-observer-network`; the collector joins only that observer network. Docker-internal traffic uses Compose service names (`validator1`–`validator4`, `rpcnode`, and `collector`). The browser only sees Caddy at `localhost:8080`; it cannot resolve Docker-only names.
+
+## Small steps: start, use, and stop
+
+If you are new to the project, use these commands from the repository root.
+
+### 1. Install prerequisites
+
+Install Docker Engine with Compose, Besu 26.7.0, OpenSSL, Rust/Trunk, and Node.js/npm. The full list is below.
+
+### 2. Start everything
 
 ```bash
-RPC=http://localhost:8545
-curl -X POST \
-    --data '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}' \
-    http://localhost:8545 \
-    -H 'Content-Type: application/json' | jq
-
-curl -X POST \
-    --data '{"jsonrpc":"2.0","method":"qbft_getValidatorsByBlockNumber","params":["latest"],"id":1}' \
-    http://localhost:8545 \
-    -H 'Content-Type: application/json' | jq
-
-curl -X POST \
-    --data '{"jsonrpc":"2.0","method":"net_peerCount","params":[],"id":1}' \
-    http://localhost:8545 \
-    -H 'Content-Type: application/json' | jq
-
-
-curl -X POST \
-    --data '{"jsonrpc":"2.0","method":"eth_getBalance","params":["0xfe3b557e8fb62b89f4916b721be55ceb828dbd73","latest"],"id":1}' \
-    http://localhost:8545 \
-    -H "Content-Type: application/json" | jq
-
-curl -s -X POST "$RPC" \
-    -H "Content-Type: application/json" \
-    --data '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}' | jq
-
-curl -s -X POST "$RPC" \
-    -H "Content-Type: application/json" \
-    --data '{"jsonrpc":"2.0","method":"rpc_modules","params":[],"id":1}' | jq
-
-
-curl -s -X POST "$RPC" \
-    -H "Content-Type: application/json" \
-    --data '{"jsonrpc":"2.0","method":"eth_getBlockByNumber","params":["latest",true],"id":1}' | jq
-
-curl -s -X POST "$RPC" \
-  -H "Content-Type: application/json" \
-  --data '{
-    "jsonrpc":"2.0",
-    "method":"eth_getLogs",
-    "params":[{
-      "fromBlock":"0x0",
-      "toBlock":"latest"
-    }],
-    "id":1
-  }' | jq
+./setup.sh
+cd visualizer && trunk build --release && cd ..
+docker compose up -d
 ```
 
-### Process: 
-- Create a wallet with MetaMask
-- Create QBFT network using besu
-- Add network to MetaMask 
-- Add accounts to meta mask using private keys
-- send transaction using MetaMask
-- Validate transaction in payer and receiver account
-- Validate logs for transaction block
+Open <http://localhost:8080> in your browser. Check that the gateway is alive:
 
-#### Run Nodes
-
-```bash 
-# Node 1
-besu --data-path=data \
-    --genesis-file=../genesis.json \
-    --rpc-http-enabled \
-    --rpc-http-api=ETH,NET,QBFT \
-    --host-allowlist="*" \
-    --rpc-http-cors-origins="all" \
-    --profile=ENTERPRISE
+```bash
+curl http://localhost:8080/healthz
+docker compose ps
 ```
 
-```bash 
-# Node 2
-besu --data-path=data \
-    --genesis-file=../genesis.json \
-    --bootnodes=enode://bc12f724cdc5f9c7d4965da8cecfd21e777f5e1034b677de1fbdd68330f0f98a10b5b52e06dda98d42890a469da796fe447e49ad01b89654a04987248e7e6a4d@127.0.0.1:30303 \
-    --p2p-port=30304 \
-    --rpc-http-enabled \
-    --rpc-http-api=ETH,NET,QBFT \
-    --host-allowlist="*" \
-    --rpc-http-cors-origins="all" \
-    --rpc-http-port=8546 \
-    --profile=ENTERPRISE
+### 3. Stop everything (keep your chain data)
+
+```bash
+docker compose down
 ```
 
-```bash 
-# Node 3
-besu --data-path=data \
-    --genesis-file=../genesis.json \
-    --bootnodes=enode://bc12f724cdc5f9c7d4965da8cecfd21e777f5e1034b677de1fbdd68330f0f98a10b5b52e06dda98d42890a469da796fe447e49ad01b89654a04987248e7e6a4d@127.0.0.1:30303 \
-    --p2p-port=30305 \
-    --rpc-http-enabled \
-    --rpc-http-api=ETH,NET,QBFT \
-    --host-allowlist="*" \
-    --rpc-http-cors-origins="all" \
-    --rpc-http-port=8547 \
-    --profile=ENTERPRISE
+This stops and removes the containers but keeps generated chain data on disk. Start again with `docker compose up -d`.
 
+### 4. Completely reset the local network
+
+Only do this when you want to erase the local blockchain and generate a new one:
+
+```bash
+docker compose down
+./setup.sh
+docker compose up -d
 ```
 
-```bash 
-# Node 4
-besu --data-path=data \
-    --genesis-file=../genesis.json \
-    --bootnodes=enode://bc12f724cdc5f9c7d4965da8cecfd21e777f5e1034b677de1fbdd68330f0f98a10b5b52e06dda98d42890a469da796fe447e49ad01b89654a04987248e7e6a4d@127.0.0.1:30303 \
-    --p2p-port=30306 \
-    --rpc-http-enabled \
-    --rpc-http-api=ETH,NET,QBFT \
-    --host-allowlist="*" \
-    --rpc-http-cors-origins="all" \
-    --rpc-http-port=8548 \
-    --profile=ENTERPRISE
+`setup.sh` removes and regenerates generated node data, keys, genesis, peers, and the browser manifest. Do not run it to merely restart the project.
+
+### 5. Stop the optional observer setup
+
+If you started the observer profile, stop its collector and dedicated observer network with both files and the profile flag:
+
+```bash
+docker compose -f compose.yaml -f compose.observer.yaml --profile observer down
 ```
 
-### Network details: 
+To stop the observer stack and remove its containers, networks, and volumes too:
 
-- Name     : Local Besu Dev 
-- RPC URL  : http://localhost:8545 
-- Chain ID : 1337
-- Currency Symbol : ETH 
-
-### Testing: 
-
-- Count nodes:
-```bash 
-curl -X POST \
---data '{"jsonrpc":"2.0","method":"net_peerCount","params":[],"id":1}' \
-http://localhost:8545/ \
--H "Content-Type: application/json"
+```bash
+docker compose -f compose.yaml -f compose.observer.yaml --profile observer down --volumes --remove-orphans
 ```
 
-- Get all validators: 
-```bash 
-curl -X POST \
---data '{"jsonrpc":"2.0","method":"qbft_getValidatorsByBlockNumber","params":["latest"], "id":1}' \
-http://localhost:8545/ \
--H "Content-Type: application/json"
+The equivalent cleanup for the normal stack is:
+
+```bash
+docker compose down --volumes --remove-orphans
 ```
 
-- Most recent block: 
-```bash 
-curl -X POST \
---data '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}' \
-http://localhost:8545/ \
--H "Content-Type: application/json"
+Use `--volumes` only if you intentionally want Docker volumes deleted as well.
+
+### If `docker compose down` says the network is still in use
+
+This usually means the observer overlay is still running. Stop the overlay with both Compose files to remove the collector and `besu-observer-network`:
+
+```bash
+docker compose -f compose.yaml -f compose.observer.yaml --profile observer down --remove-orphans
 ```
 
+Do not add `--volumes` unless you also want to delete Docker volumes. After this command, both Compose networks can be removed because the collector and Besu containers have been stopped.
 
-### Create and deploy smart contract with hardhat
+## Prerequisites
 
-```bash 
+- Docker Engine with the Compose plugin.
+- Besu 26.7.0 (the `besu` CLI is used by `setup.sh`).
+- OpenSSL, `sudo`, and standard POSIX utilities.
+- Rust 1.96+, the `wasm32-unknown-unknown` target, and Trunk.
+- Node.js/npm for optional Hardhat deployment.
+
+## First run (fresh local network)
+
+`setup.sh` generates validator keys, genesis, static peers, node data directories, and the browser manifest. It removes previously generated node data, so run it only when you intentionally want a new chain.
+
+```bash
+./setup.sh
+cd visualizer && trunk build --release && cd ..
+docker compose up -d
+docker compose ps
+```
+
+Caddy serves `visualizer/dist` at <http://localhost:8080>; health is <http://localhost:8080/healthz>. Follow logs with `docker compose logs -f validator1`. Stop containers without deleting data with `docker compose down`.
+
+## Verify through the gateway
+
+Normal Compose does not publish direct Besu host ports. Use Caddy routes:
+
+```bash
+RPC=http://localhost:8080/rpc/rpcnode
+curl -s -X POST "$RPC" -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}' | jq
+curl -s -X POST "$RPC" -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}' | jq
+curl -s -X POST "$RPC" -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","method":"qbft_getValidatorsByBlockNumber","params":["latest"],"id":1}' | jq
+curl -s -X POST "$RPC" -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","method":"net_peerCount","params":[],"id":1}' | jq
+```
+
+HTTP routes are `/rpc/validator1` through `/rpc/validator4` and `/rpc/rpcnode`. WebSocket routes are `/ws/validator1` through `/ws/validator4` and `/ws/rpcnode`; Caddy proxies upgrades to the matching Besu service. The generated `config/network-manifest.json` records these same-origin paths; rebuild after regenerating it.
+
+## Hardhat example contract
+
+```bash
 cd javascript-app
+npm install
 npm run compile
 npm run deploy:besu
 ```
 
-### Create a vite js app to interact with contract 
+Hardhat defaults to `http://localhost:8080/rpc/rpcnode`. An ignored local `javascript-app/.env` may override `BESU_RPC_URL` with a stale direct-port URL; force the gateway when needed:
 
-```bash 
-cd frontend
-npm run dev
+```bash
+BESU_RPC_URL=http://localhost:8080/rpc/rpcnode npm run deploy:besu
 ```
 
-## References: 
-- [dApp Architecture](https://github.com/gonzalobam/besu-network/blob/master/DAPP_ARCHITECTURE.md)
-- [Dapp Architecture Designs](https://github.com/ConsenSysMesh/Ethereum-Development-Best-Practices/wiki/Dapp-Architecture-Designs)
-- [The hitchhikers guide to smart contract in Ethereum](https://www.openzeppelin.com/news/the-hitchhikers-guide-to-smart-contracts-in-ethereum-848f08001f05)
-- [Send a transaction with metamask](https://docs.besu-eth.org/private-networks/tutorials/quickstart#6-send-a-transaction-with-metamask)
-- [Run QBFT with 4 nodes](https://docs.besu-eth.org/private-networks/tutorials/qbft)
-- [Configure Local test network](https://support.metamask.io/configure/networks/how-to-add-a-custom-network-rpc/)
-- [web3signer](https://github.com/ConsenSys/web3signer)
+## Optional observer profile
 
+`compose.observer.yaml` is an overlay, not a second Besu deployment. Always pass both files: it adds one `collector`, augments the existing five Besu services with the plugin, and creates the dedicated `besu-observer-network`. Besu nodes and the gateway join both networks; the collector stays off the base network.
+
+```bash
+./besu-observer-plugin/build-plugin.sh
+docker compose -f compose.yaml -f compose.observer.yaml --profile observer up -d --build
+```
+
+Plugins post to `http://collector:9080` on the shared network. Inspect observations from the host through Caddy:
+
+```bash
+curl -s http://localhost:8080/collector/api/v1/snapshot | jq
+```
+
+Events are bounded and received-side: a peer-message event means a node received a message from a peer, not a globally complete send path or history. Kafka, durable replay, authentication, TLS, and public-hosting safeguards are deferred.
+
+## Visualizer development
+
+With the gateway running, use `cd visualizer && trunk serve --port 8081` and open <http://localhost:8081>. The app still depends on the gateway at `localhost:8080`; the single published URL is produced by `trunk build --release` plus Caddy.
+
+## Useful checks and limitations
+
+```bash
+docker compose config --quiet
+docker compose -f compose.yaml -f compose.observer.yaml --profile observer config --quiet
+docker compose ps
+docker compose logs --tail=100 validator1 validator2 validator3 validator4 rpcnode
+```
+
+Rust, collector, and plugin test suites validate components/configuration. The visualizer is educational and read-only; it has no durable history, authentication, or production-grade debugging guarantees.
+
+## References
+
+- [Besu QBFT tutorial](https://docs.besu-eth.org/private-networks/tutorials/qbft)
+- [Besu private networks](https://docs.besu-eth.org/private-networks)
+- [Besu plugin API](https://docs.besu-eth.org/plugins)
+- [Trunk](https://trunkrs.dev/)
