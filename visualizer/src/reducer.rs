@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 const HISTORY_LIMIT: usize = 2_000;
 const ANIMATION_LIMIT: usize = 500;
 const ANIMATION_SECONDS: f64 = 1.8;
+const PEER_ANIMATION_SECONDS: f64 = 3.0;
 const STALE_SECONDS: f64 = 5.0;
 const PLUGIN_DEDUPE_LIMIT: usize = 50_000;
 
@@ -284,8 +285,14 @@ impl NetworkState {
     }
 
     pub fn tick(&mut self, now: f64) {
-        self.animations
-            .retain(|animation| now - animation.started_at <= ANIMATION_SECONDS);
+        self.animations.retain(|animation| {
+            let lifetime = if matches!(animation.kind, AnimationKind::PeerMessage) {
+                PEER_ANIMATION_SECONDS
+            } else {
+                ANIMATION_SECONDS
+            };
+            now - animation.started_at <= lifetime
+        });
         for node in self.nodes.values_mut() {
             if matches!(
                 node.transport,

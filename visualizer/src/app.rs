@@ -382,13 +382,18 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
         let a = runtime.graph.screen_pos(&left, rect);
         let b = runtime.graph.screen_pos(&right, rect);
         painter.line_segment([a, b], Stroke::new(2.0, Color32::from_rgb(51, 65, 85)));
-        painter.text(
-            a.lerp(b, 0.5),
-            Align2::CENTER_CENTER,
-            observers.len().to_string(),
-            FontId::monospace(10.0),
-            Color32::GRAY,
-        );
+        let midpoint = a.lerp(b, 0.5);
+        painter.circle_filled(midpoint, 3.0, Color32::GRAY);
+        let hover = Rect::from_center_size(midpoint, Vec2::splat(20.0));
+        ui.interact(
+            hover,
+            ui.id().with(("edge-observers", &left, &right)),
+            Sense::hover(),
+        )
+        .on_hover_text(format!(
+            "{} observers report this sampled peer connection; this is not message traffic",
+            observers.len()
+        ));
     }
 
     for (animation_index, animation) in runtime.state.animations.iter().enumerate() {
@@ -403,9 +408,15 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
             .rev()
             .position(|(idx, _)| idx == animation_index)
             .unwrap_or(0) as f32;
-        let progress =
-            ((now - animation.started_at) / 1.8 + (lane as f64) * 0.08).clamp(0.0, 1.0) as f32;
-        let alpha = ((1.0 - progress) * 255.0 * (1.0 - lane * 0.08).max(0.45)) as u8;
+        let visual_lane = lane.min(8.0);
+        let lifetime = if matches!(animation.kind, AnimationKind::PeerMessage) {
+            3.0
+        } else {
+            1.8
+        };
+        let progress = ((now - animation.started_at) / lifetime + (visual_lane as f64) * 0.025)
+            .clamp(0.0, 1.0) as f32;
+        let alpha = ((1.0 - progress) * 255.0 * (1.0 - visual_lane * 0.035).max(0.65)) as u8;
         if let Some(peer) = &animation.peer {
             let peer_id = resolve_peer_id(&runtime.state.manifest, peer);
             if !runtime.graph.positions.contains_key(&peer_id)
@@ -426,7 +437,8 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
             if matches!(animation.kind, AnimationKind::PeerMessage) {
                 // Stack active labels in deterministic per-node lanes. Newer
                 // animations are closest to the node; older ones drift upward.
-                let toast_pos = receiver + Vec2::new(0.0, -48.0 - 30.0 * progress - lane * 24.0);
+                let toast_pos =
+                    receiver + Vec2::new(0.0, -48.0 - 30.0 * progress - lane.min(8.0) * 24.0);
                 let toast_alpha = ((1.0 - progress) * 220.0) as u8;
                 let label = animation.label.as_deref().unwrap_or("IN MESSAGE");
                 painter.rect_filled(
@@ -483,7 +495,12 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
             .iter()
             .filter(|animation| animation.node == definition.id && animation.peer.is_none())
         {
-            let progress = ((now - animation.started_at) / 1.8).clamp(0.0, 1.0) as f32;
+            let lifetime = if matches!(animation.kind, AnimationKind::PeerMessage) {
+                3.0
+            } else {
+                1.8
+            };
+            let progress = ((now - animation.started_at) / lifetime).clamp(0.0, 1.0) as f32;
             let radius = 32.0 + progress * 24.0;
             let alpha = ((1.0 - progress) * 230.0) as u8;
             let (shape, color) = match animation.kind {
