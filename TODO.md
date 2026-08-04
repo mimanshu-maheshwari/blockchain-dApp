@@ -61,16 +61,16 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 - [x] Verify chain height, validator set, block details, and signer metrics through live RPC.
 - [ ] Confirm bounded history, event-drop accounting, pause/filter/clear controls, pan/zoom, dragging, and inspectors in-browser.
 - [ ] Add automated browser testing with a mock WebSocket JSON-RPC server.
-- [ ] Run the full live acceptance scenario against a freshly generated five-node network.
+- [x] Run the live acceptance scenario: five healthy nodes, five plugin startups, 621 collector observations, gateway RPC/WS, Trunk build, and headless Chrome canvas.
 
 ## Phase-two work
 
 - [x] Build the plugin against Besu 26.7.0/JDK 25 and pass all 5 plugin tests.
-- [x] Pass all 4 collector tests for ingestion, deduplication, snapshots, validation, and bounded history.
-- [x] Start observer profile on the isolated network; all five plugins registered and collector snapshot contained 342 observations.
-- [ ] Add a collector snapshot/WebSocket data source to the visualizer without changing reducer semantics.
-- [ ] Render deduplicated sender-to-receiver animations labeled “received from peer.”
-- [ ] Surface plugin queue drops, observer sequence gaps, raw-only decoding, reconnects, and incomplete history.
+- [x] Pass all collector tests for ingestion, deduplication, snapshots, validation, and bounded history.
+- [x] Start observer profile on the isolated network; all five plugins registered and collector snapshot contained 621 observations during acceptance.
+- [x] Add the collector snapshot/WebSocket data source to the visualizer without changing the RPC topology fallback.
+- [x] Render bounded sender-to-receiver wire pulses and fading incoming message labels.
+- [x] Surface plugin queue drops, observer sequence gaps, raw-only decoding, reconnects, and incomplete history.
 - [x] Run live observer acceptance across validator1–validator4.
 
 ## Deferred
@@ -127,17 +127,12 @@ Use git add with explicit paths rather than git add . until the first clean comm
 
 ## Remaining TODO guidance
 
-The unchecked items are intentional; none blocks the current educational MVP or the commit.
+The unchecked items are intentional; none blocks the current educational MVP or the commit. The live/headless checks confirm loading and data flow, not every interactive gesture.
 
 ### Keep for the next MVP/release pass
 
-- In-browser controls and inspector verification: needed to confirm the UI behaves correctly for users, although the current headless smoke test already proves the app loads.
-- A freshly generated five-node acceptance run: recommended before publishing a release because it validates setup from a clean state rather than reused local data.
-- Automated browser tests: recommended regression protection, but not required to run the current demo.
-
-### Needed only to make observer mode visible in the visualizer
-
-- Add the collector snapshot/WebSocket data source, received-peer animations, and queue/sequence-gap indicators if observer mode is meant to drive the UI. They can remain unchecked while the collector is consumed manually through its gateway endpoint.
+- Automated browser tests with mock RPC/collector streams: recommended regression protection beyond the current native tests and headless smoke test.
+- A freshly generated five-node acceptance run before publishing a release: the current live run validated the assembled stack, but a clean-state run remains useful.
 
 ### Defer safely
 

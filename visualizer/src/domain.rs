@@ -50,6 +50,8 @@ pub struct Observation {
     pub source_timestamp: Option<u64>,
     pub provenance: Provenance,
     pub kind: ObservationKind,
+    pub plugin_boot_id: Option<String>,
+    pub sequence: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +93,31 @@ pub enum ObservationKind {
     TransportIssue {
         detail: String,
     },
+    PeerConnected {
+        peer_id: String,
+        enode: String,
+        inbound: bool,
+    },
+    PeerDisconnected {
+        peer_id: String,
+        enode: String,
+        reason: String,
+    },
+    PeerMessageReceived {
+        sender_peer: String,
+        receiver_node: NodeId,
+        message_type: String,
+        message_code: u32,
+        payload_size: usize,
+        payload_hash: String,
+        height: Option<u64>,
+        round: Option<u64>,
+        decoding: String,
+    },
+    ObserverHealth {
+        queue_depth: usize,
+        dropped_since_start: u64,
+    },
 }
 
 impl ObservationKind {
@@ -106,6 +133,10 @@ impl ObservationKind {
             Self::CompletedRound { .. } => "completed round",
             Self::TransportStatus { .. } => "transport",
             Self::TransportIssue { .. } => "transport issue",
+            Self::PeerConnected { .. } => "peer connected",
+            Self::PeerDisconnected { .. } => "peer disconnected",
+            Self::PeerMessageReceived { .. } => "peer message received",
+            Self::ObserverHealth { .. } => "observer health",
         }
     }
 }
@@ -134,6 +165,7 @@ pub enum AnimationKind {
     Block,
     PeerAdded,
     PeerRemoved,
+    PeerMessage,
 }
 
 #[derive(Clone, Debug)]
@@ -142,6 +174,7 @@ pub struct Animation {
     pub peer: Option<NodeId>,
     pub kind: AnimationKind,
     pub started_at: f64,
+    pub label: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -1,4 +1,5 @@
 mod app;
+mod collector;
 mod domain;
 mod graph;
 mod reducer;
@@ -61,3 +62,5 @@ pub fn run_web() {
         }
     });
 }
+
+pub use collector::{CollectorClient, parse_snapshot, parse_stream_message};

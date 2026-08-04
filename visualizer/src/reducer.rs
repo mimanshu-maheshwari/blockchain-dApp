@@ -1,10 +1,11 @@
 use crate::domain::*;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
 const HISTORY_LIMIT: usize = 2_000;
 const ANIMATION_LIMIT: usize = 500;
 const ANIMATION_SECONDS: f64 = 1.8;
 const STALE_SECONDS: f64 = 5.0;
+const PLUGIN_DEDUPE_LIMIT: usize = 50_000;
 
 #[derive(Debug)]
 pub struct NetworkState {
@@ -18,7 +19,12 @@ pub struct NetworkState {
     pub pending_validators: BTreeSet<String>,
     pub completed_rounds: BTreeMap<u64, Option<u64>>,
     pub signer_metrics: BTreeMap<u64, Vec<String>>,
+    pub observer_queue_depth: usize,
+    pub observer_dropped: u64,
+    pub observer_gap: bool,
     next_sequence: u64,
+    seen_plugin_events: HashSet<(String, String, u64)>,
+    seen_plugin_order: VecDeque<(String, String, u64)>,
 }
 
 impl NetworkState {
@@ -39,11 +45,28 @@ impl NetworkState {
             pending_validators: BTreeSet::new(),
             completed_rounds: BTreeMap::new(),
             signer_metrics: BTreeMap::new(),
+            observer_queue_depth: 0,
+            observer_dropped: 0,
+            observer_gap: false,
             next_sequence: 0,
+            seen_plugin_events: HashSet::new(),
+            seen_plugin_order: VecDeque::new(),
         }
     }
 
     pub fn apply(&mut self, observation: Observation) {
+        if let (Some(boot), Some(sequence)) = (&observation.plugin_boot_id, observation.sequence) {
+            let key = (observation.observer_node.clone(), boot.clone(), sequence);
+            if !self.seen_plugin_events.insert(key.clone()) {
+                return;
+            }
+            self.seen_plugin_order.push_back(key);
+            if self.seen_plugin_order.len() > PLUGIN_DEDUPE_LIMIT {
+                if let Some(expired) = self.seen_plugin_order.pop_front() {
+                    self.seen_plugin_events.remove(&expired);
+                }
+            }
+        }
         let node_id = observation.observer_node.clone();
         let at = observation.browser_received_at;
         let node = self.nodes.entry(node_id.clone()).or_default();
@@ -60,6 +83,7 @@ impl NetworkState {
                         peer: Some(peer.clone()),
                         kind: AnimationKind::PeerAdded,
                         started_at: at,
+                        label: None,
                     });
                 }
                 for peer in old.difference(peers) {
@@ -68,6 +92,7 @@ impl NetworkState {
                         peer: Some(peer.clone()),
                         kind: AnimationKind::PeerRemoved,
                         started_at: at,
+                        label: None,
                     });
                 }
             }
@@ -81,6 +106,7 @@ impl NetworkState {
                     peer: None,
                     kind: AnimationKind::PendingTx,
                     started_at: at,
+                    label: None,
                 });
             }
             ObservationKind::DroppedTransactionObserved { hash } => {
@@ -90,6 +116,7 @@ impl NetworkState {
                     peer: None,
                     kind: AnimationKind::DroppedTx,
                     started_at: at,
+                    label: None,
                 });
             }
             ObservationKind::CanonicalBlock {
@@ -104,6 +131,7 @@ impl NetworkState {
                     peer: None,
                     kind: AnimationKind::Block,
                     started_at: at,
+                    label: None,
                 });
             }
             ObservationKind::ValidatorSet { current, pending } => {
@@ -132,6 +160,45 @@ impl NetworkState {
             }
             ObservationKind::TransportIssue { detail } => {
                 node.transport_detail = Some(detail.clone());
+            }
+            ObservationKind::PeerMessageReceived {
+                sender_peer,
+                receiver_node,
+                message_type,
+                ..
+            } => {
+                self.push_animation(Animation {
+                    node: receiver_node.clone(),
+                    peer: Some(sender_peer.clone()),
+                    kind: AnimationKind::PeerMessage,
+                    started_at: at,
+                    label: Some(message_label(message_type)),
+                });
+            }
+            ObservationKind::PeerConnected { peer_id, .. } => {
+                self.push_animation(Animation {
+                    node: node_id.clone(),
+                    peer: Some(peer_id.clone()),
+                    kind: AnimationKind::PeerAdded,
+                    started_at: at,
+                    label: None,
+                });
+            }
+            ObservationKind::PeerDisconnected { peer_id, .. } => {
+                self.push_animation(Animation {
+                    node: node_id.clone(),
+                    peer: Some(peer_id.clone()),
+                    kind: AnimationKind::PeerRemoved,
+                    started_at: at,
+                    label: None,
+                });
+            }
+            ObservationKind::ObserverHealth {
+                queue_depth,
+                dropped_since_start,
+            } => {
+                self.observer_queue_depth = *queue_depth;
+                self.observer_dropped = *dropped_since_start;
             }
         }
 
@@ -201,6 +268,11 @@ impl NetworkState {
     }
 }
 
+fn message_label(message_type: &str) -> String {
+    let normalized = message_type.replace('_', " ").to_ascii_uppercase();
+    format!("IN {normalized}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,6 +310,8 @@ mod tests {
             source_timestamp: None,
             provenance: Provenance::ObservedRpc,
             kind,
+            plugin_boot_id: None,
+            sequence: None,
         }
     }
 

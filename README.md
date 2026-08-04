@@ -153,6 +153,10 @@ curl -s http://localhost:8080/collector/api/v1/snapshot | jq
 
 Events are bounded and received-side: a peer-message event means a node received a message from a peer, not a globally complete send path or history. Kafka, durable replay, authentication, TLS, and public-hosting safeguards are deferred.
 
+When the observer stream is available, the visualizer connects to `/collector/api/v1/stream` in the browser. Incoming peer messages appear as short-lived typed labels such as `IN PREPARE` and `IN COMMIT` above the receiving node and as a bright directional pulse on only the mapped sender-to-receiver wire. The activity panel identifies Proposal, Prepare, Commit, and RoundChange colors; the inspector and event timeline retain message code, payload metadata, decoding status, provenance, and observer health. A `stream_gap` or reconnect marks the observer as reconciling and requests a fresh snapshot; RPC topology and node state remain available as the fallback. Unknown peers are shown without fabricating a wire, and the UI does not claim outbound messages.
+
+The current acceptance run verified five healthy Besu nodes, five plugin startups, 621 collector observations, gateway RPC and WebSocket routes, a Trunk release build, and a headless Chrome canvas smoke test.
+
 ## Visualizer development
 
 With the gateway running, use `cd visualizer && trunk serve --port 8081` and open <http://localhost:8081>. The app still depends on the gateway at `localhost:8080`; the single published URL is produced by `trunk build --release` plus Caddy.

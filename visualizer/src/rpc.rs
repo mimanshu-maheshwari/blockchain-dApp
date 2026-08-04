@@ -503,6 +503,8 @@ impl NodeClient {
             source_timestamp,
             provenance: Provenance::ObservedRpc,
             kind,
+            plugin_boot_id: None,
+            sequence: None,
         }
     }
 }

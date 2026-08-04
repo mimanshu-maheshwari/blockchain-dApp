@@ -1,4 +1,6 @@
-use crate::{domain::*, graph::GraphView, reducer::NetworkState, rpc::RpcFleet};
+use crate::{
+    collector::CollectorClient, domain::*, graph::GraphView, reducer::NetworkState, rpc::RpcFleet,
+};
 use eframe::egui;
 use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, Vec2};
 use std::sync::{Arc, Mutex};
@@ -9,16 +11,21 @@ type ManifestResult = Result<NetworkManifest, String>;
 struct Runtime {
     state: NetworkState,
     fleet: RpcFleet,
+    collector: CollectorClient,
     graph: GraphView,
     selected: Option<NodeId>,
     paused: bool,
     filter: String,
+    snapshot_pending: bool,
+    snapshot_retry_at: f64,
+    collector_error: Option<String>,
 }
 
 pub struct VisualizerApp {
     started: Instant,
     manifest_result: Arc<Mutex<Option<ManifestResult>>>,
     runtime: Option<Runtime>,
+    snapshot_result: Arc<Mutex<Option<Result<String, String>>>>,
 }
 
 impl VisualizerApp {
@@ -30,6 +37,7 @@ impl VisualizerApp {
             started: Instant::now(),
             manifest_result: result,
             runtime: None,
+            snapshot_result: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -51,11 +59,15 @@ impl VisualizerApp {
             graph.ensure_layout(&manifest);
             self.runtime = Some(Runtime {
                 fleet: RpcFleet::new(&manifest),
+                collector: CollectorClient::new(&manifest),
                 state: NetworkState::new(manifest),
                 graph,
                 selected: None,
                 paused: false,
                 filter: String::new(),
+                snapshot_pending: false,
+                snapshot_retry_at: 0.0,
+                collector_error: None,
             });
         } else if let Some(Err(error)) = result {
             *self
@@ -70,13 +82,52 @@ impl eframe::App for VisualizerApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.initialize_if_ready();
         let now = self.now();
+        let snapshot_slot = self.snapshot_result.clone();
         let Some(runtime) = &mut self.runtime else {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
             return;
         };
 
+        if runtime.collector.needs_snapshot
+            && !runtime.snapshot_pending
+            && now >= runtime.snapshot_retry_at
+        {
+            runtime.snapshot_pending = true;
+            request_collector_snapshot(ctx.clone(), snapshot_slot.clone());
+        }
+        if let Some(result) = snapshot_slot
+            .lock()
+            .expect("snapshot result poisoned")
+            .take()
+        {
+            runtime.snapshot_pending = false;
+            match result {
+                Ok(text) => match runtime.collector.apply_snapshot(&text, now) {
+                    Ok(observations) => {
+                        for observation in observations {
+                            runtime.state.apply(observation);
+                        }
+                        runtime.collector_error = None;
+                        runtime.snapshot_retry_at = 0.0;
+                    }
+                    Err(error) => {
+                        runtime.collector_error = Some(error);
+                        runtime.snapshot_retry_at = now + 5.0;
+                    }
+                },
+                Err(error) => {
+                    runtime.collector_error = Some(error);
+                    runtime.snapshot_retry_at = now + 5.0;
+                }
+            }
+        }
+        runtime.state.observer_gap = runtime.collector.needs_snapshot;
+
         if !runtime.paused {
             for observation in runtime.fleet.tick(now) {
+                runtime.state.apply(observation);
+            }
+            for observation in runtime.collector.tick(now) {
                 runtime.state.apply(observation);
             }
             runtime.state.tick(now);
@@ -96,6 +147,7 @@ impl eframe::App for VisualizerApp {
             return;
         };
         top_bar(ui, runtime, now);
+        activity_panel(ui, runtime);
         inspector(ui, runtime);
         timeline(ui, runtime);
         egui::CentralPanel::default().show(ui, |ui| paint_graph(ui, runtime, now));
@@ -117,6 +169,27 @@ fn request_manifest(ctx: egui::Context, slot: Arc<Mutex<Option<ManifestResult>>>
                 })
                 .and_then(validate_manifest);
             *slot.lock().expect("manifest result poisoned") = Some(parsed);
+            ctx.request_repaint();
+        },
+    );
+}
+
+fn request_collector_snapshot(
+    ctx: egui::Context,
+    slot: Arc<Mutex<Option<Result<String, String>>>>,
+) {
+    ehttp::fetch(
+        ehttp::Request::get("/collector/api/v1/snapshot"),
+        move |result| {
+            let parsed = result
+                .map_err(|error| format!("collector snapshot unavailable: {error}"))
+                .and_then(|response| {
+                    response
+                        .text()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "collector snapshot was not UTF-8".to_owned())
+                });
+            *slot.lock().expect("snapshot result poisoned") = Some(parsed);
             ctx.request_repaint();
         },
     );
@@ -177,6 +250,18 @@ fn top_bar(ctx: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
             }
             if ui.button("Reconnect").clicked() {
                 runtime.fleet.reconnect_all(now);
+                runtime.collector.reconnect(now);
+            }
+            let observer_status = if runtime.collector.connected() {
+                "observer live"
+            } else if runtime.collector.needs_snapshot {
+                "observer reconciling"
+            } else {
+                "observer reconnecting"
+            };
+            ui.label(observer_status);
+            if runtime.state.observer_gap {
+                ui.colored_label(Color32::YELLOW, "observer gap");
             }
             if ui.button("Clear history").clicked() {
                 runtime.state.clear_history();
@@ -191,6 +276,26 @@ fn top_bar(ctx: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
                 );
             }
         });
+    });
+}
+
+fn activity_panel(ctx: &mut egui::Ui, runtime: &Runtime) {
+    egui::Panel::left("activity").default_size(190.0).resizable(true).show(ctx, |ui| {
+        ui.heading("Live activity");
+        let messages = runtime.state.timeline.iter().filter(|entry| matches!(entry.observation.kind, ObservationKind::PeerMessageReceived { .. })).count();
+        ui.label(format!("{} received messages", messages));
+        ui.label(format!("queue {} · dropped {}", runtime.state.observer_queue_depth, runtime.state.observer_dropped));
+        if let Some(error) = &runtime.collector_error {
+            ui.colored_label(Color32::YELLOW, format!("observer: {error}"));
+        }
+        ui.separator();
+        ui.strong("Message colors");
+        ui.colored_label(Color32::from_rgb(34, 211, 238), "PROPOSAL");
+        ui.colored_label(Color32::from_rgb(251, 191, 36), "PREPARE");
+        ui.colored_label(Color32::from_rgb(74, 222, 128), "COMMIT");
+        ui.colored_label(Color32::from_rgb(232, 121, 249), "ROUNDCHANGE");
+        ui.separator();
+        ui.small("Bright wire pulses show the observed sender → receiver edge. Topology remains sampled RPC state.");
     });
 }
 
@@ -209,7 +314,21 @@ fn inspector(ctx: &mut egui::Ui, runtime: &Runtime) {
         if snapshot.peers.is_empty() { ui.label("No current peer observations"); }
         for peer in &snapshot.peers { ui.monospace(peer); }
         ui.separator();
-        ui.small("Topology is a sampled RPC observation. It does not prove message paths or network propagation order.");
+        ui.strong("Recent received messages");
+        let mut shown = 0;
+        for entry in runtime.state.timeline.iter().rev() {
+            if &entry.observation.observer_node != selected { continue; }
+            if let ObservationKind::PeerMessageReceived { sender_peer, message_type, message_code, payload_size, payload_hash, decoding, height, round, .. } = &entry.observation.kind {
+                ui.label(format!("IN {} from {}", message_type.to_ascii_uppercase(), resolve_peer_id(&runtime.state.manifest, sender_peer)));
+                ui.small(format!("code {message_code} · {payload_size} bytes · {} · h={height:?} r={round:?}", abbreviate(payload_hash)));
+                ui.small(format!("decoding: {decoding}"));
+                shown += 1;
+                if shown == 6 { break; }
+            }
+        }
+        if shown == 0 { ui.small("No received peer messages yet"); }
+        ui.separator();
+        ui.small("Topology is sampled RPC state. Bright wires represent observed received messages only.");
     });
 }
 
@@ -259,7 +378,7 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
     for ((left, right), observers) in runtime.state.observed_edges() {
         let a = runtime.graph.screen_pos(&left, rect);
         let b = runtime.graph.screen_pos(&right, rect);
-        painter.line_segment([a, b], Stroke::new(2.0, Color32::from_rgb(71, 85, 105)));
+        painter.line_segment([a, b], Stroke::new(2.0, Color32::from_rgb(51, 65, 85)));
         painter.text(
             a.lerp(b, 0.5),
             Align2::CENTER_CENTER,
@@ -273,13 +392,39 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
         let progress = ((now - animation.started_at) / 1.8).clamp(0.0, 1.0) as f32;
         let alpha = ((1.0 - progress) * 255.0) as u8;
         if let Some(peer) = &animation.peer {
-            let a = runtime.graph.screen_pos(&animation.node, rect);
-            let b = runtime.graph.screen_pos(peer, rect);
-            let color = match animation.kind {
-                AnimationKind::PeerAdded => Color32::from_rgba_unmultiplied(34, 197, 94, alpha),
-                _ => Color32::from_rgba_unmultiplied(239, 68, 68, alpha),
-            };
-            painter.line_segment([a, b], Stroke::new(5.0 * (1.0 - progress), color));
+            let peer_id = resolve_peer_id(&runtime.state.manifest, peer);
+            if !runtime.graph.positions.contains_key(&peer_id)
+                || !runtime.graph.positions.contains_key(&animation.node)
+            {
+                continue;
+            }
+            let receiver = runtime.graph.screen_pos(&animation.node, rect);
+            let sender = runtime.graph.screen_pos(&peer_id, rect);
+            let color = animation_color(&animation.kind, animation.label.as_deref(), alpha);
+            let head = sender.lerp(receiver, progress.min(1.0));
+            let tail = sender.lerp(receiver, (progress - 0.24).max(0.0));
+            painter.line_segment(
+                [tail, head],
+                Stroke::new(7.0 * (1.0 - progress).max(0.25), color),
+            );
+            painter.circle_filled(head, 5.0 * (1.0 - progress).max(0.35), color);
+            if matches!(animation.kind, AnimationKind::PeerMessage) {
+                let toast_pos = receiver + Vec2::new(0.0, -48.0 - 30.0 * progress);
+                let toast_alpha = ((1.0 - progress) * 220.0) as u8;
+                let label = animation.label.as_deref().unwrap_or("IN MESSAGE");
+                painter.rect_filled(
+                    Rect::from_center_size(toast_pos, Vec2::new(132.0, 22.0)),
+                    6.0,
+                    Color32::from_rgba_unmultiplied(15, 23, 42, toast_alpha),
+                );
+                painter.text(
+                    toast_pos,
+                    Align2::CENTER_CENTER,
+                    label,
+                    FontId::monospace(10.0),
+                    color,
+                );
+            }
         }
     }
 
@@ -338,8 +483,76 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
                 FontId::proportional(24.0),
                 color,
             );
+            let label = match animation.kind {
+                AnimationKind::PeerMessage => "IN MESSAGE",
+                AnimationKind::PeerAdded => "IN CONNECT",
+                AnimationKind::PeerRemoved => "IN DISCONNECT",
+                AnimationKind::PendingTx => "IN TX",
+                AnimationKind::DroppedTx => "IN DROP",
+                AnimationKind::Block => "IN BLOCK",
+            };
+            let toast_pos = position + Vec2::new(0.0, -52.0 - 34.0 * progress);
+            let toast_alpha = ((1.0 - progress) * 220.0) as u8;
+            painter.rect_filled(
+                Rect::from_center_size(toast_pos, Vec2::new(108.0, 22.0)),
+                6.0,
+                Color32::from_rgba_unmultiplied(15, 23, 42, toast_alpha),
+            );
+            painter.text(
+                toast_pos,
+                Align2::CENTER_CENTER,
+                label,
+                FontId::monospace(10.0),
+                color,
+            );
         }
     }
+}
+
+fn animation_color(kind: &AnimationKind, label: Option<&str>, alpha: u8) -> Color32 {
+    let (r, g, b) = if matches!(kind, AnimationKind::PeerMessage) {
+        let label = label.unwrap_or("");
+        if label.contains("PROPOSAL") {
+            (34, 211, 238)
+        } else if label.contains("PREPARE") {
+            (251, 191, 36)
+        } else if label.contains("COMMIT") {
+            (74, 222, 128)
+        } else if label.contains("ROUND") {
+            (232, 121, 249)
+        } else {
+            (148, 163, 184)
+        }
+    } else {
+        match kind {
+            AnimationKind::PeerAdded => (34, 197, 94),
+            AnimationKind::PeerRemoved => (239, 68, 68),
+            _ => (251, 191, 36),
+        }
+    };
+    Color32::from_rgba_unmultiplied(r, g, b, alpha)
+}
+
+fn resolve_peer_id(manifest: &NetworkManifest, peer: &str) -> NodeId {
+    let key = peer
+        .strip_prefix("enode://")
+        .unwrap_or(peer)
+        .split("@")
+        .next()
+        .unwrap_or(peer)
+        .to_ascii_lowercase();
+    manifest
+        .nodes
+        .iter()
+        .find(|n| {
+            n.id == peer
+                || n.enode_id
+                    .as_deref()
+                    .map(|e| e.to_ascii_lowercase().contains(&key))
+                    .unwrap_or(false)
+        })
+        .map(|n| n.id.clone())
+        .unwrap_or_else(|| peer.to_owned())
 }
 
 fn abbreviate(value: &str) -> String {
