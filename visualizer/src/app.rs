@@ -295,7 +295,9 @@ fn activity_panel(ctx: &mut egui::Ui, runtime: &Runtime) {
         ui.colored_label(Color32::from_rgb(74, 222, 128), "COMMIT");
         ui.colored_label(Color32::from_rgb(232, 121, 249), "ROUNDCHANGE");
         ui.separator();
-        ui.small("Bright wire pulses show the observed sender → receiver edge. Topology remains sampled RPC state.");
+        ui.small("Bright wire pulses show an observed sender → receiver edge. Topology remains sampled RPC state.");
+        ui.colored_label(Color32::from_rgb(250, 204, 21), "LOCAL BLOCK / TX = no peer provenance");
+        ui.small("A missing proposal or propagation edge means evidence was not observed; it is not inferred.");
     });
 }
 
@@ -329,6 +331,7 @@ fn inspector(ctx: &mut egui::Ui, runtime: &Runtime) {
         if shown == 0 { ui.small("No received peer messages yet"); }
         ui.separator();
         ui.small("Topology is sampled RPC state. Bright wires represent observed received messages only.");
+        ui.small("Block proposer and transaction/block sender are unknown unless a matching peer message was observed.");
     });
 }
 
@@ -388,7 +391,7 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
         );
     }
 
-    for animation in &runtime.state.animations {
+    for (animation_index, animation) in runtime.state.animations.iter().enumerate() {
         let progress = ((now - animation.started_at) / 1.8).clamp(0.0, 1.0) as f32;
         let alpha = ((1.0 - progress) * 255.0) as u8;
         if let Some(peer) = &animation.peer {
@@ -409,7 +412,18 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
             );
             painter.circle_filled(head, 5.0 * (1.0 - progress).max(0.35), color);
             if matches!(animation.kind, AnimationKind::PeerMessage) {
-                let toast_pos = receiver + Vec2::new(0.0, -48.0 - 30.0 * progress);
+                // Stack active labels in deterministic per-node lanes. Newer
+                // animations are closest to the node; older ones drift upward.
+                let lane = runtime
+                    .state
+                    .animations
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| a.node == animation.node && a.peer.is_some())
+                    .rev()
+                    .position(|(idx, _)| idx == animation_index)
+                    .unwrap_or(0) as f32;
+                let toast_pos = receiver + Vec2::new(0.0, -48.0 - 30.0 * progress - lane * 24.0);
                 let toast_alpha = ((1.0 - progress) * 220.0) as u8;
                 let label = animation.label.as_deref().unwrap_or("IN MESSAGE");
                 painter.rect_filled(
@@ -470,7 +484,9 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
             let radius = 32.0 + progress * 24.0;
             let alpha = ((1.0 - progress) * 230.0) as u8;
             let (shape, color) = match animation.kind {
-                AnimationKind::Block => ("□", Color32::from_rgba_unmultiplied(96, 165, 250, alpha)),
+                AnimationKind::LocalBlock => {
+                    ("□", Color32::from_rgba_unmultiplied(96, 165, 250, alpha))
+                }
                 AnimationKind::DroppedTx => {
                     ("◇", Color32::from_rgba_unmultiplied(239, 68, 68, alpha))
                 }
@@ -487,9 +503,9 @@ fn paint_graph(ui: &mut egui::Ui, runtime: &mut Runtime, now: f64) {
                 AnimationKind::PeerMessage => "IN MESSAGE",
                 AnimationKind::PeerAdded => "IN CONNECT",
                 AnimationKind::PeerRemoved => "IN DISCONNECT",
-                AnimationKind::PendingTx => "IN TX",
+                AnimationKind::LocalTx => "LOCAL TX",
                 AnimationKind::DroppedTx => "IN DROP",
-                AnimationKind::Block => "IN BLOCK",
+                AnimationKind::LocalBlock => "LOCAL BLOCK",
             };
             let toast_pos = position + Vec2::new(0.0, -52.0 - 34.0 * progress);
             let toast_alpha = ((1.0 - progress) * 220.0) as u8;

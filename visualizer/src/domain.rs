@@ -114,6 +114,41 @@ pub enum ObservationKind {
         round: Option<u64>,
         decoding: String,
     },
+    EthMessageReceived {
+        sender_peer: String,
+        receiver_node: NodeId,
+        message_type: String,
+        message_code: u32,
+        payload_size: usize,
+        payload_hash: String,
+        artifact_hash: Option<String>,
+        decoding: String,
+    },
+    TransactionMessageReceived {
+        sender_peer: String,
+        receiver_node: NodeId,
+        message_type: String,
+        message_code: u32,
+        payload_size: usize,
+        payload_hash: String,
+        transaction_hashes: Vec<String>,
+        decoding: String,
+    },
+    BlockMessageReceived {
+        sender_peer: String,
+        receiver_node: NodeId,
+        message_type: String,
+        message_code: u32,
+        payload_size: usize,
+        payload_hash: String,
+        block_hash: Option<String>,
+        decoding: String,
+    },
+    BlockAccepted {
+        number: u64,
+        hash: String,
+        transaction_count: usize,
+    },
     ObserverHealth {
         queue_depth: usize,
         dropped_since_start: u64,
@@ -124,10 +159,10 @@ impl ObservationKind {
     pub fn label(&self) -> &'static str {
         match self {
             Self::PeerSnapshot { .. } => "peer snapshot",
-            Self::HeadObserved { .. } => "head observed",
-            Self::PendingTransactionObserved { .. } => "pending transaction",
+            Self::HeadObserved { .. } => "local head observed",
+            Self::PendingTransactionObserved { .. } => "local transaction observed",
             Self::DroppedTransactionObserved { .. } => "dropped transaction",
-            Self::CanonicalBlock { .. } => "canonical block",
+            Self::CanonicalBlock { .. } => "local block accepted",
             Self::ValidatorSet { .. } => "validator set",
             Self::SignerMetrics { .. } => "signer metrics",
             Self::CompletedRound { .. } => "completed round",
@@ -136,6 +171,10 @@ impl ObservationKind {
             Self::PeerConnected { .. } => "peer connected",
             Self::PeerDisconnected { .. } => "peer disconnected",
             Self::PeerMessageReceived { .. } => "peer message received",
+            Self::EthMessageReceived { .. } => "eth message received",
+            Self::TransactionMessageReceived { .. } => "transaction received from peer",
+            Self::BlockMessageReceived { .. } => "block received from peer",
+            Self::BlockAccepted { .. } => "local block accepted",
             Self::ObserverHealth { .. } => "observer health",
         }
     }
@@ -160,9 +199,11 @@ pub struct TimelineEntry {
 
 #[derive(Clone, Debug)]
 pub enum AnimationKind {
-    PendingTx,
+    /// Local pending-pool observation; not a peer-to-peer propagation event.
+    LocalTx,
     DroppedTx,
-    Block,
+    /// Local block/head observation; no sender peer is known.
+    LocalBlock,
     PeerAdded,
     PeerRemoved,
     PeerMessage,

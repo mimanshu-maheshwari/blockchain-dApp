@@ -69,6 +69,18 @@ pub enum Observation {
         round: Option<u64>,
         decoding: DecodeStatus,
     },
+    EthMessageReceived {
+        sender_peer: String,
+        receiver_node: String,
+        capability: Capability,
+        message_type: String,
+        message_code: u32,
+        payload_size: usize,
+        /// SHA-256 digest of the raw wire payload; never an artifact hash.
+        payload_hash: String,
+        artifact_hash: Option<String>,
+        decoding: DecodeStatus,
+    },
     BlockAdded {
         block_hash: String,
         parent_hash: String,
@@ -77,6 +89,27 @@ pub enum Observation {
         transaction_count: usize,
         event_type: String,
     },
+    BlockAccepted {
+        block_hash: String,
+        parent_hash: String,
+        number: u64,
+        timestamp: u64,
+        transaction_count: usize,
+        event_type: String,
+    },
+    BlockMessageReceived {
+        sender_peer: String,
+        receiver_node: String,
+        capability: Capability,
+        message_type: String,
+        message_code: u32,
+        payload_size: usize,
+        /// SHA-256 digest of the raw wire payload; block_hash is absent until
+        /// the payload is decoded.
+        payload_hash: String,
+        block_hash: Option<String>,
+        decoding: DecodeStatus,
+    },
     BlockReorg {
         block_hash: String,
         parent_hash: String,
@@ -84,6 +117,19 @@ pub enum Observation {
     },
     TransactionAdded {
         transaction_hash: String,
+    },
+    TransactionMessageReceived {
+        sender_peer: String,
+        receiver_node: String,
+        capability: Capability,
+        message_type: String,
+        message_code: u32,
+        payload_size: usize,
+        /// SHA-256 digest of the raw wire payload; transaction_hashes is empty
+        /// when the public plugin API did not decode transaction bodies.
+        payload_hash: String,
+        transaction_hashes: Vec<String>,
+        decoding: DecodeStatus,
     },
     TransactionDropped {
         transaction_hash: String,

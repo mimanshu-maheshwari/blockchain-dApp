@@ -48,6 +48,53 @@ enum Payload {
         round: Option<u64>,
         decoding: String,
     },
+    EthMessageReceived {
+        sender_peer: String,
+        receiver_node: String,
+        #[allow(dead_code)]
+        capability: Option<serde_json::Value>,
+        message_type: String,
+        message_code: u32,
+        payload_size: usize,
+        payload_hash: String,
+        artifact_hash: Option<String>,
+        decoding: String,
+    },
+    TransactionMessageReceived {
+        sender_peer: String,
+        receiver_node: String,
+        #[allow(dead_code)]
+        capability: Option<serde_json::Value>,
+        message_type: String,
+        message_code: u32,
+        payload_size: usize,
+        payload_hash: String,
+        transaction_hashes: Vec<String>,
+        decoding: String,
+    },
+    BlockMessageReceived {
+        sender_peer: String,
+        receiver_node: String,
+        #[allow(dead_code)]
+        capability: Option<serde_json::Value>,
+        message_type: String,
+        message_code: u32,
+        payload_size: usize,
+        payload_hash: String,
+        block_hash: Option<String>,
+        decoding: String,
+    },
+    BlockAccepted {
+        block_hash: String,
+        #[allow(dead_code)]
+        parent_hash: String,
+        number: u64,
+        #[allow(dead_code)]
+        timestamp: u64,
+        transaction_count: usize,
+        #[allow(dead_code)]
+        event_type: String,
+    },
     ObserverHealth {
         queue_depth: usize,
         dropped_since_start: u64,
@@ -99,6 +146,76 @@ fn convert(e: Envelope, now: f64) -> Option<Observation> {
             height,
             round,
             decoding,
+        },
+        Payload::EthMessageReceived {
+            sender_peer,
+            receiver_node,
+            message_type,
+            message_code,
+            payload_size,
+            payload_hash,
+            artifact_hash,
+            decoding,
+            ..
+        } => ObservationKind::EthMessageReceived {
+            sender_peer,
+            receiver_node,
+            message_type,
+            message_code,
+            payload_size,
+            payload_hash,
+            artifact_hash,
+            decoding,
+        },
+        Payload::TransactionMessageReceived {
+            sender_peer,
+            receiver_node,
+            message_type,
+            message_code,
+            payload_size,
+            payload_hash,
+            transaction_hashes,
+            decoding,
+            ..
+        } => ObservationKind::TransactionMessageReceived {
+            sender_peer,
+            receiver_node,
+            message_type,
+            message_code,
+            payload_size,
+            payload_hash,
+            transaction_hashes,
+            decoding,
+        },
+        Payload::BlockMessageReceived {
+            sender_peer,
+            receiver_node,
+            message_type,
+            message_code,
+            payload_size,
+            payload_hash,
+            block_hash,
+            decoding,
+            ..
+        } => ObservationKind::BlockMessageReceived {
+            sender_peer,
+            receiver_node,
+            message_type,
+            message_code,
+            payload_size,
+            payload_hash,
+            block_hash,
+            decoding,
+        },
+        Payload::BlockAccepted {
+            block_hash,
+            number,
+            transaction_count,
+            ..
+        } => ObservationKind::BlockAccepted {
+            number,
+            hash: block_hash,
+            transaction_count,
         },
         Payload::ObserverHealth {
             queue_depth,
@@ -152,6 +269,22 @@ mod tests {
         assert!(matches!(
             items[0].kind,
             ObservationKind::PeerMessageReceived { .. }
+        ));
+    }
+    #[test]
+    fn parses_transaction_and_block_propagation_events() {
+        let json = r#"{"observations":[
+          {"observer_node":"validator1","plugin_boot_id":"b","sequence":1,"observed_at":"now","observation":{"kind":"transaction_message_received","sender_peer":"peer2","receiver_node":"validator1","capability":null,"message_type":"Transactions","message_code":2,"payload_size":8,"payload_hash":"p","transaction_hashes":["0xtx"],"decoding":"decoded"}},
+          {"observer_node":"validator1","plugin_boot_id":"b","sequence":2,"observed_at":"now","observation":{"kind":"block_accepted","block_hash":"0xblock","parent_hash":"0xparent","number":3,"timestamp":1,"transaction_count":1,"event_type":"canonical"}}
+        ]}"#;
+        let items = parse_snapshot(json, 1.0).unwrap();
+        assert!(matches!(
+            items[0].kind,
+            ObservationKind::TransactionMessageReceived { .. }
+        ));
+        assert!(matches!(
+            items[1].kind,
+            ObservationKind::BlockAccepted { number: 3, .. }
         ));
     }
     #[test]

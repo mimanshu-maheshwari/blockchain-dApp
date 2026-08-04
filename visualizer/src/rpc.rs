@@ -295,7 +295,12 @@ impl NodeClient {
                     self.request(
                         RequestKind::SignerMetrics(number),
                         "qbft_getSignerMetrics",
-                        json!([hex_number(number), "latest"]),
+                        // Besu's method treats the end block as exclusive and
+                        // rejects a range ending at the current head when the
+                        // start is that same block (INVALID_BLOCK_NUMBER_PARAMS).
+                        // Omitting both parameters uses Besu's documented
+                        // rolling range and remains valid at every head.
+                        signer_metrics_params(),
                     );
                     self.request(
                         RequestKind::ValidatorsCurrent,
@@ -509,11 +514,14 @@ impl NodeClient {
     }
 }
 
+fn signer_metrics_params() -> Value {
+    // Besu's qbft_getSignerMetrics defaults to a valid rolling range. Passing
+    // the current head as both bounds is rejected because the end is exclusive.
+    json!([])
+}
+
 fn parse_hex_u64(value: &Value) -> Option<u64> {
     u64::from_str_radix(value.as_str()?.strip_prefix("0x")?, 16).ok()
-}
-fn hex_number(number: u64) -> String {
-    format!("0x{number:x}")
 }
 fn normalize_enode_id(value: &str) -> Option<&str> {
     let value = value.strip_prefix("enode://").unwrap_or(value);
@@ -530,6 +538,11 @@ fn decode_qbft_round(_block: &Value) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn signer_metrics_uses_besu_default_range() {
+        assert_eq!(signer_metrics_params(), json!([]));
+    }
+
     #[test]
     fn parses_quantity() {
         assert_eq!(parse_hex_u64(&json!("0x2a")), Some(42));

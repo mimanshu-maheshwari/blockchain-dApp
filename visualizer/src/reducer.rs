@@ -104,7 +104,7 @@ impl NetworkState {
                 self.push_animation(Animation {
                     node: node_id.clone(),
                     peer: None,
-                    kind: AnimationKind::PendingTx,
+                    kind: AnimationKind::LocalTx,
                     started_at: at,
                     label: None,
                 });
@@ -129,7 +129,7 @@ impl NetworkState {
                 self.push_animation(Animation {
                     node: node_id.clone(),
                     peer: None,
-                    kind: AnimationKind::Block,
+                    kind: AnimationKind::LocalBlock,
                     started_at: at,
                     label: None,
                 });
@@ -167,12 +167,54 @@ impl NetworkState {
                 message_type,
                 ..
             } => {
+                if peer_maps_to_node(&self.manifest, sender_peer) {
+                    self.push_animation(Animation {
+                        node: receiver_node.clone(),
+                        peer: Some(sender_peer.clone()),
+                        kind: AnimationKind::PeerMessage,
+                        started_at: at,
+                        label: Some(message_label(message_type)),
+                    });
+                }
+            }
+            // Generic ETH messages are diagnostic metadata only. Typed transaction
+            // and block events below provide the canonical visual propagation pulse.
+            ObservationKind::EthMessageReceived { .. } => {}
+            ObservationKind::TransactionMessageReceived {
+                sender_peer,
+                receiver_node,
+                message_type,
+                ..
+            }
+            | ObservationKind::BlockMessageReceived {
+                sender_peer,
+                receiver_node,
+                message_type,
+                ..
+            } => {
+                if peer_maps_to_node(&self.manifest, sender_peer) {
+                    self.push_animation(Animation {
+                        node: receiver_node.clone(),
+                        peer: Some(sender_peer.clone()),
+                        kind: AnimationKind::PeerMessage,
+                        started_at: at,
+                        label: Some(message_label(message_type)),
+                    });
+                }
+            }
+            ObservationKind::BlockAccepted {
+                number,
+                hash,
+                transaction_count,
+            } => {
+                self.latest_block = Some((*number, hash.clone(), *transaction_count));
+                node.pending_seen.clear();
                 self.push_animation(Animation {
-                    node: receiver_node.clone(),
-                    peer: Some(sender_peer.clone()),
-                    kind: AnimationKind::PeerMessage,
+                    node: node_id.clone(),
+                    peer: None,
+                    kind: AnimationKind::LocalBlock,
                     started_at: at,
-                    label: Some(message_label(message_type)),
+                    label: Some("LOCAL BLOCK ACCEPTED".into()),
                 });
             }
             ObservationKind::PeerConnected { peer_id, .. } => {
@@ -266,6 +308,23 @@ impl NetworkState {
         self.animations.clear();
         self.dropped_local_events = 0;
     }
+}
+
+fn peer_maps_to_node(manifest: &NetworkManifest, peer: &str) -> bool {
+    let key = peer
+        .strip_prefix("enode://")
+        .unwrap_or(peer)
+        .split('@')
+        .next()
+        .unwrap_or(peer)
+        .to_ascii_lowercase();
+    manifest.nodes.iter().any(|n| {
+        n.id == peer
+            || n.enode_id
+                .as_deref()
+                .map(|e| e.to_ascii_lowercase().contains(&key))
+                .unwrap_or(false)
+    })
 }
 
 fn message_label(message_type: &str) -> String {
@@ -383,6 +442,40 @@ mod tests {
         ));
         state.tick(7.0);
         assert_eq!(state.nodes["a"].transport, TransportState::Stale);
+    }
+
+    #[test]
+    fn local_observations_never_create_peer_animations() {
+        let mut state = NetworkState::new(manifest());
+        state.apply(observation(
+            "a",
+            1.0,
+            ObservationKind::CanonicalBlock {
+                number: 7,
+                hash: "0xblock".into(),
+                transaction_count: 1,
+            },
+        ));
+        state.apply(observation(
+            "a",
+            1.1,
+            ObservationKind::PendingTransactionObserved {
+                hash: "0xtx".into(),
+            },
+        ));
+        assert!(state.animations.iter().all(|a| a.peer.is_none()));
+        assert!(
+            state
+                .animations
+                .iter()
+                .any(|a| matches!(a.kind, AnimationKind::LocalBlock))
+        );
+        assert!(
+            state
+                .animations
+                .iter()
+                .any(|a| matches!(a.kind, AnimationKind::LocalTx))
+        );
     }
 
     #[test]

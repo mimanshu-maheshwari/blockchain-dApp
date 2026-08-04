@@ -73,6 +73,13 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 - [x] Surface plugin queue drops, observer sequence gaps, raw-only decoding, reconnects, and incomplete history.
 - [x] Run live observer acceptance across validator1–validator4.
 
+## Propagation accuracy notes
+
+- [x] Keep local block/transaction observations node-only; never render them as peer arrows.
+- [x] Render incoming ETH transaction/block messages only with a mapped sender and receiving node.
+- [x] Mark raw-only payloads, missing artifact hashes, sequence gaps, and unavailable proposal evidence as incomplete; never infer outbound sends.
+- [ ] Add deeper Besu protocol instrumentation if complete outbound propagation paths are required for an operational tool.
+
 ## Deferred
 
 - [ ] Decide whether Kafka-backed persistence/replay is justified after the direct-RPC and collector paths are working.
