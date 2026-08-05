@@ -308,7 +308,7 @@ fn enode_entry(id: &str, key_path: &Path, p2p_port: u16) -> Result<String> {
 
 fn compose_yaml(cfg: &NetworkConfig) -> Result<String> {
     let subnet = cfg.subnet.clone();
-    let mut out = String::from("x-besu-def: &besu-def\n  restart: on-failure\n  image: hyperledger/besu:${{BESU_VERSION:-26.7.0}}\n  env_file: [./config/besu/.env]\n  entrypoint:\n    - /bin/bash\n    - -c\n    - |\n      /opt/besu/bin/besu --config-file=/config/config.toml --Xdns-enabled=true --p2p-host=$$BESU_P2P_HOST --nat-method=DOCKER --profile=ENTERPRISE\n\nservices:\n");
+    let mut out = String::from("x-besu-def: &besu-def\n  restart: on-failure\n  image: hyperledger/besu:${BESU_VERSION:-26.7.0}\n  env_file: [./config/besu/.env]\n  entrypoint:\n    - /bin/bash\n    - -c\n    - |\n      /opt/besu/bin/besu --config-file=/config/config.toml --Xdns-enabled=true --p2p-host=$$BESU_P2P_HOST --nat-method=DOCKER --profile=ENTERPRISE\n\nservices:\n");
     for i in 1..=cfg.validators {
         out.push_str(&service_block(
             cfg,
@@ -466,6 +466,15 @@ mod tests {
         assert!(output.contains("enode://rpcnode1@rpcnode1:30303"));
         assert!(output.contains("enode://rpcnode2@rpcnode2:30303"));
         fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn compose_uses_valid_besu_image_interpolation() -> Result<()> {
+        let root = std::env::temp_dir().join("besu-net-compose-test");
+        let yaml = compose_yaml(&test_config(&root))?;
+        assert!(yaml.contains("image: hyperledger/besu:${BESU_VERSION:-26.7.0}"));
+        assert!(!yaml.contains("${{"));
         Ok(())
     }
 }
