@@ -278,21 +278,32 @@ pub fn check(root: &Path) -> Result<()> {
     Ok(())
 }
 fn static_nodes(cfg: &NetworkConfig) -> Result<String> {
-    let entries = (1..=cfg.validators)
-        .map(|index| {
-            let id = constants::validator_id(index);
-            let key_path = cfg.nodes_dir().join(&id).join(constants::PUBLIC_KEY_FILE);
-            let key = fs::read_to_string(&key_path)
-                .with_context(|| format!("read validator public key {}", key_path.display()))?;
-            Ok(format!(
-                "  \"enode://{}@{}:{}\"",
-                key.trim().trim_start_matches(constants::HEX_PREFIX),
-                id,
-                cfg.p2p_port
-            ))
-        })
-        .collect::<Result<Vec<_>>>()?;
+    let runtime = cfg.root.join(constants::RUNTIME_DIR);
+    let mut entries = Vec::with_capacity((cfg.validators + cfg.rpc_nodes) as usize);
+
+    for index in 1..=cfg.validators {
+        let id = constants::validator_id(index);
+        let key_path = cfg.nodes_dir().join(&id).join(constants::PUBLIC_KEY_FILE);
+        entries.push(enode_entry(&id, &key_path, cfg.p2p_port)?);
+    }
+    for index in 1..=cfg.rpc_nodes {
+        let id = constants::rpc_id(index);
+        let key_path = runtime.join(format!("{id}.pub"));
+        entries.push(enode_entry(&id, &key_path, cfg.p2p_port)?);
+    }
+
     Ok(format!("[\n{}\n]\n", entries.join(",\n")))
+}
+
+fn enode_entry(id: &str, key_path: &Path, p2p_port: u16) -> Result<String> {
+    let key = fs::read_to_string(key_path)
+        .with_context(|| format!("read public key for {id} from {}", key_path.display()))?;
+    Ok(format!(
+        "  \"enode://{}@{}:{}\"",
+        key.trim().trim_start_matches(constants::HEX_PREFIX),
+        id,
+        p2p_port
+    ))
 }
 
 fn compose_yaml(cfg: &NetworkConfig) -> Result<String> {
@@ -404,4 +415,57 @@ fn grafana_dashboard_provider() -> &'static str {
 
 fn grafana_dashboard() -> &'static str {
     r#"{"dashboard":{"title":"Besu Network","panels":[{"type":"timeseries","title":"Node availability","targets":[{"expr":"up"}]}]},"overwrite":true}"#
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn test_config(root: &Path) -> NetworkConfig {
+        NetworkConfig {
+            root: root.to_path_buf(),
+            validators: 2,
+            rpc_nodes: 2,
+            chain_id: 1337,
+            p2p_port: 30303,
+            subnet: "172.16.239.0/24".into(),
+            force: false,
+        }
+    }
+
+    #[test]
+    fn static_nodes_include_validators_and_rpc_nodes() -> Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "besu-net-static-nodes-{}",
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+        let cfg = test_config(&root);
+        fs::create_dir_all(cfg.nodes_dir().join(constants::validator_id(1)))?;
+        fs::create_dir_all(cfg.nodes_dir().join(constants::validator_id(2)))?;
+        fs::create_dir_all(root.join(constants::RUNTIME_DIR))?;
+        for (path, key) in [
+            (cfg.nodes_dir().join("validator1/key.pub"), "0xvalidator1"),
+            (cfg.nodes_dir().join("validator2/key.pub"), "0xvalidator2"),
+            (
+                root.join(constants::RUNTIME_DIR).join("rpcnode1.pub"),
+                "0xrpcnode1",
+            ),
+            (
+                root.join(constants::RUNTIME_DIR).join("rpcnode2.pub"),
+                "0xrpcnode2",
+            ),
+        ] {
+            fs::write(path, key)?;
+        }
+
+        let output = static_nodes(&cfg)?;
+        assert_eq!(output.matches("enode://").count(), 4);
+        assert!(output.contains("enode://validator1@validator1:30303"));
+        assert!(output.contains("enode://validator2@validator2:30303"));
+        assert!(output.contains("enode://rpcnode1@rpcnode1:30303"));
+        assert!(output.contains("enode://rpcnode2@rpcnode2:30303"));
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
 }
