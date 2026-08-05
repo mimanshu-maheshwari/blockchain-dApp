@@ -109,6 +109,11 @@ pub enum Observation {
         block_hash: Option<String>,
         decoding: DecodeStatus,
     },
+    BlockPropogated {
+        block_hash: String,
+        parent_hash: String,
+        number: u64,
+    },
     BlockReorg {
         block_hash: String,
         parent_hash: String,

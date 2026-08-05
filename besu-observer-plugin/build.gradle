@@ -1,7 +1,11 @@
 plugins {
     id 'java'
+    id 'net.consensys.besu-plugin-distribution' version '0.2.1'
 }
 
+besuPlugin {
+  besuVersion = '26.7.0'
+}
 group = 'dev.educational.besu'
 version = '0.1.0'
 
@@ -15,32 +19,34 @@ repositories {
     mavenCentral()
 }
 
-def besuHome = providers.environmentVariable('BESU_HOME')
-    .orElse("${rootProject.projectDir}/.besu-dist/besu-26.7.0")
-    .get()
-def expectedBesuApi = file("${besuHome}/lib/besu-plugin-api-26.7.0.jar")
+// def besuHome = providers.environmentVariable('BESU_HOME')
+//     .orElse("${rootProject.projectDir}/.besu-dist/besu-26.7.0")
+//     .get()
+// def expectedBesuApi = file("${besuHome}/lib/besu-plugin-api-26.7.0.jar")
 
 dependencies {
     // Besu does not publish plugin-api to Maven Central. Compile against the exact release
     // distribution used at runtime: BESU_HOME=/path/to/besu-26.7.0.
-    compileOnly fileTree(dir: "${besuHome}/lib", include: ['*.jar'])
-
+    // compileOnly fileTree(dir: "${besuHome}/lib", include: ['*.jar'])
+    //
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.19.1'
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.19.1'
+
+    // implementation 'com.google.auto.service:auto-service:1.1.1'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.13.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.13.1'
     testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.17'
 }
 
-tasks.withType(JavaCompile).configureEach {
-    doFirst {
-        if (!expectedBesuApi.isFile()) {
-            throw new GradleException("Besu 26.7.0 plugin API not found at ${expectedBesuApi}. " +
-                "Run ./prepare-besu.sh, or set BESU_HOME to an extracted besu-26.7.0 distribution.")
-        }
-    }
-}
+// tasks.withType(JavaCompile).configureEach {
+//     doFirst {
+//         if (!expectedBesuApi.isFile()) {
+//             throw new GradleException("Besu 26.7.0 plugin API not found at ${expectedBesuApi}. " +
+//                 "Run ./prepare-besu.sh, or set BESU_HOME to an extracted besu-26.7.0 distribution.")
+//         }
+//     }
+// }
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
@@ -53,7 +59,7 @@ jar {
         attributes(
             'Implementation-Title': 'besu-observer-plugin',
             'Implementation-Version': project.version,
-            'Besu-Plugin-API-Version': '26.7.0'
+            'Besu-Plugin-API-Version': besuPlugin.besuVersion
         )
     }
     from {

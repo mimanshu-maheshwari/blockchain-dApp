@@ -29,7 +29,6 @@ javascript-app/frontend/src/SimpleStorage.json
 
 **/target
 **/build
-besu-observer-plugin/.besu-dist/
 
 prometheus/prometheus-data/
 
@@ -60,3 +59,7 @@ visualizer/.cargo/
 
 static/demo/*.webm
 static/demo/palette.png
+
+
+besu-observer-plugin/.besu-dist/
+besu-observer-plugin/.factorypath

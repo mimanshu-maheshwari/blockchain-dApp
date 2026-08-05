@@ -103,6 +103,9 @@ sealed interface ObservationPayload {
   record TransactionAdded(String transactionHash) implements ObservationPayload {
   }
 
+  record BlockPropagated(String blockHash, String parentHash, long number) implements ObservationPayload {
+  }
+
   record TransactionMessageReceived(
       String senderPeer,
       String receiverNode,

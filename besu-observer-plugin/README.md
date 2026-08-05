@@ -34,3 +34,7 @@ Besu discovers the plugin through Java `ServiceLoader`. Every observed Besu node
 - Public P2P subscriptions have no unsubscribe method in this API version. After plugin stop, guarded callbacks become no-ops.
 
 The bundled Jackson classes make the plugin JAR self-contained. Keep the collector on a trusted private network; the plugin does not send credentials or read private keys.
+
+## References
+
+- [besu plugins tutorial : detect privately build transactions](https://docs.besu-eth.org/plugins/tutorials/detect-privately-built-transactions)
