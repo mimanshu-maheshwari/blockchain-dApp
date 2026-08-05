@@ -1,4 +1,5 @@
 mod config;
+mod constants;
 mod generate;
 mod lifecycle;
 
@@ -36,15 +37,15 @@ enum Command {
 
 #[derive(Args, Debug, Clone)]
 struct NetworkArgs {
-    #[arg(long, default_value_t = 4)]
+    #[arg(long, default_value_t = constants::DEFAULT_VALIDATORS)]
     validators: u16,
-    #[arg(long, default_value_t = 1)]
+    #[arg(long, default_value_t = constants::DEFAULT_RPC_NODES)]
     rpc_nodes: u16,
-    #[arg(long, default_value_t = 1337)]
+    #[arg(long, default_value_t = constants::DEFAULT_CHAIN_ID)]
     chain_id: u64,
-    #[arg(long, default_value_t = 30303)]
+    #[arg(long, default_value_t = constants::DEFAULT_P2P_PORT)]
     p2p_port: u16,
-    #[arg(long, default_value = "172.16.239.0/24")]
+    #[arg(long, default_value = constants::DEFAULT_SUBNET)]
     subnet: String,
     #[arg(long)]
     force: bool,
@@ -86,22 +87,26 @@ fn main() -> Result<()> {
             generate::render(&cfg, true)?;
         }
         Command::Check => generate::check(&root)?,
-        Command::Up(args) => lifecycle::compose(&root, "up", args.observer, &[])?,
-        Command::Down(args) => lifecycle::compose(&root, "down", args.observer, &[])?,
-        Command::Status(args) => lifecycle::compose(&root, "ps", args.observer, &[])?,
+        Command::Up(args) => lifecycle::compose(&root, constants::COMPOSE_UP, args.observer, &[])?,
+        Command::Down(args) => {
+            lifecycle::compose(&root, constants::COMPOSE_DOWN, args.observer, &[])?
+        }
+        Command::Status(args) => {
+            lifecycle::compose(&root, constants::COMPOSE_STATUS, args.observer, &[])?
+        }
         Command::Logs(args) => {
             let mut extra = Vec::new();
             if args.follow {
-                extra.push("-f".to_owned());
+                extra.push(constants::FOLLOW_FLAG.to_owned());
             }
             if let Some(s) = args.service {
                 extra.push(s);
             }
-            lifecycle::compose(&root, "logs", false, &extra)?;
+            lifecycle::compose(&root, constants::COMPOSE_LOGS, false, &extra)?;
         }
         Command::Destroy => lifecycle::destroy(&root)?,
         Command::Manifest => {
-            let path = root.join("config/network-manifest.json");
+            let path = root.join(constants::MANIFEST_FILE);
             println!("{}", std::fs::read_to_string(path)?);
         }
         Command::Ports => {

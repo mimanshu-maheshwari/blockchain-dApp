@@ -1,4 +1,5 @@
 use crate::config::{load_manifest, Manifest, NetworkConfig, Node};
+use crate::constants;
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
 use std::fs;
@@ -7,7 +8,10 @@ use std::process::Command;
 
 pub fn render(cfg: &NetworkConfig, prepare_dirs: bool) -> Result<()> {
     cfg.validate()?;
-    let metadata = cfg.root.join(".runtime/besu-net/topology.json");
+    let metadata = cfg
+        .root
+        .join(constants::RUNTIME_DIR)
+        .join(constants::TOPOLOGY_FILE);
     let requested = serde_json::json!({
         "validators": cfg.validators,
         "rpc_nodes": cfg.rpc_nodes,
@@ -28,42 +32,63 @@ pub fn render(cfg: &NetworkConfig, prepare_dirs: bool) -> Result<()> {
         prepare_network(cfg)?;
     }
     let manifest = build_manifest(cfg)?;
-    let besu = cfg.config_dir().join("besu");
+    let besu = cfg.config_dir().join(constants::BESU_CONFIG_DIR);
     fs::write(
-        cfg.config_dir().join("network-manifest.json"),
+        cfg.root.join(constants::MANIFEST_FILE),
         serde_json::to_string_pretty(&manifest)?,
     )?;
-    fs::write(cfg.root.join("compose.generated.yaml"), compose_yaml(cfg)?)?;
+    fs::write(cfg.root.join(constants::COMPOSE_FILE), compose_yaml(cfg)?)?;
     fs::write(cfg.root.join("Caddyfile.generated"), caddyfile(&manifest))?;
     fs::write(
         cfg.root.join("prometheus.generated.yml"),
         prometheus(&manifest),
     )?;
-    let provisioning = cfg.root.join(".runtime/grafana/provisioning/datasources");
+    let provisioning = cfg
+        .root
+        .join(constants::GRAFANA_RUNTIME_DIR)
+        .join("provisioning/datasources");
     fs::create_dir_all(&provisioning)?;
     fs::write(provisioning.join("prometheus.yml"), grafana_datasource())?;
-    let dashboards = cfg.root.join(".runtime/grafana/provisioning/dashboards");
+    let dashboards = cfg
+        .root
+        .join(constants::GRAFANA_RUNTIME_DIR)
+        .join("provisioning/dashboards");
     fs::create_dir_all(&dashboards)?;
-    fs::create_dir_all(cfg.root.join(".runtime/grafana/dashboards"))?;
+    fs::create_dir_all(
+        cfg.root
+            .join(constants::GRAFANA_RUNTIME_DIR)
+            .join("dashboards"),
+    )?;
     fs::write(dashboards.join("default.yml"), grafana_dashboard_provider())?;
     fs::write(
-        cfg.root.join(".runtime/grafana/dashboards/besu.json"),
+        cfg.root
+            .join(constants::GRAFANA_RUNTIME_DIR)
+            .join("dashboards/besu.json"),
         grafana_dashboard(),
     )?;
     fs::write(
-        cfg.root.join("compose.observer.generated.yaml"),
+        cfg.root.join(constants::OBSERVER_COMPOSE_FILE),
         observer_compose_yaml(cfg),
     )?;
-    fs::write(besu.join("static-nodes.json"), static_nodes(cfg))?;
-    fs::write(besu.join("config.generated.toml"), besu_config(cfg))?;
-    let runtime = cfg.root.join(".runtime/besu-net");
+    fs::write(
+        besu.join(constants::STATIC_NODES_BASENAME),
+        static_nodes(cfg)?,
+    )?;
+    fs::write(
+        besu.join(constants::GENERATED_CONFIG_BASENAME),
+        besu_config(cfg),
+    )?;
+    let runtime = cfg.root.join(constants::RUNTIME_DIR);
     fs::create_dir_all(&runtime)?;
     fs::write(
-        runtime.join("topology.json"),
+        runtime.join(constants::TOPOLOGY_FILE),
         serde_json::to_string_pretty(&requested)?,
     )?;
-    if !besu.join(".env").exists() {
-        fs::write(besu.join(".env"), "# Generated runtime environment\n")?;
+    if !besu.join(constants::ENV_FILE).exists() {
+        fs::write(
+            besu.join(constants::ENV_FILE),
+            "# Generated runtime environment\n",
+        )?;
     }
     println!(
         "Generated {} validators and {} RPC nodes",
@@ -73,8 +98,8 @@ pub fn render(cfg: &NetworkConfig, prepare_dirs: bool) -> Result<()> {
 }
 
 fn prepare_network(cfg: &NetworkConfig) -> Result<()> {
-    let besu = cfg.config_dir().join("besu");
-    let network_files = besu.join("networkFiles");
+    let besu = cfg.config_dir().join(constants::BESU_CONFIG_DIR);
+    let network_files = besu.join(constants::NETWORK_FILES_DIR);
     if network_files.exists() {
         fs::remove_dir_all(&network_files)?;
     }
@@ -91,7 +116,7 @@ fn prepare_network(cfg: &NetworkConfig) -> Result<()> {
         serde_json::from_str(&fs::read_to_string(besu.join("qbftConfigFile.json"))?)?;
     value["genesis"]["config"]["chainId"] = Value::from(cfg.chain_id);
     value["blockchain"]["nodes"]["count"] = Value::from(cfg.validators);
-    let runtime = cfg.root.join(".runtime/besu-net");
+    let runtime = cfg.root.join(constants::RUNTIME_DIR);
     fs::create_dir_all(&runtime)?;
     let qbft = runtime.join("qbftConfig.generated.json");
     fs::write(&qbft, serde_json::to_vec_pretty(&value)?)?;
@@ -101,18 +126,18 @@ fn prepare_network(cfg: &NetworkConfig) -> Result<()> {
             "operator",
             "generate-blockchain-config",
             "--config-file",
-            qbft.to_str().unwrap(),
-            "--to",
-            network_files.to_str().unwrap(),
+            qbft.to_string_lossy().as_ref(),
+            constants::TO_FLAG,
+            network_files.to_string_lossy().as_ref(),
             "--private-key-file-name",
-            "key",
+            constants::KEY_FILE,
         ],
     )?;
     fs::copy(
-        network_files.join("genesis.json"),
-        besu.join("genesis.json"),
+        network_files.join(constants::GENESIS_FILE),
+        besu.join(constants::GENESIS_FILE),
     )?;
-    let mut key_dirs = fs::read_dir(network_files.join("keys"))?
+    let mut key_dirs = fs::read_dir(network_files.join(constants::KEYS_DIR))?
         .filter_map(Result::ok)
         .map(|e| e.path())
         .collect::<Vec<_>>();
@@ -125,16 +150,24 @@ fn prepare_network(cfg: &NetworkConfig) -> Result<()> {
         );
     }
     for (index, source) in key_dirs.iter().enumerate() {
-        let dest = cfg.nodes_dir().join(format!("validator{}", index + 1));
+        let dest = cfg
+            .nodes_dir()
+            .join(constants::validator_id(u16::try_from(index + 1)?));
         fs::create_dir_all(&dest)?;
-        fs::copy(source.join("key"), dest.join("key"))?;
-        fs::copy(source.join("key.pub"), dest.join("key.pub"))?;
+        fs::copy(
+            source.join(constants::KEY_FILE),
+            dest.join(constants::KEY_FILE),
+        )?;
+        fs::copy(
+            source.join(constants::PUBLIC_KEY_FILE),
+            dest.join(constants::PUBLIC_KEY_FILE),
+        )?;
     }
     for index in 1..=cfg.rpc_nodes {
-        let dest = cfg.nodes_dir().join(format!("rpcnode{index}"));
+        let dest = cfg.nodes_dir().join(constants::rpc_id(index));
         fs::create_dir_all(&dest)?;
         fs::write(
-            dest.join("key"),
+            dest.join(constants::KEY_FILE),
             command_output("openssl", &["rand", "-hex", "32"])?,
         )?;
     }
@@ -143,64 +176,64 @@ fn prepare_network(cfg: &NetworkConfig) -> Result<()> {
 
 fn build_manifest(cfg: &NetworkConfig) -> Result<Manifest> {
     let mut nodes = Vec::new();
-    let runtime = cfg.root.join(".runtime/besu-net");
+    let runtime = cfg.root.join(constants::RUNTIME_DIR);
     for index in 1..=cfg.validators {
-        let id = format!("validator{index}");
+        let id = constants::validator_id(index);
         let dir = cfg.nodes_dir().join(&id);
         let address_file = runtime.join(format!("{id}.address"));
         run(
             &cfg.besu_bin(),
             &[
-                "public-key",
+                constants::PUBLIC_KEY_COMMAND,
                 "export-address",
-                "--node-private-key-file",
-                dir.join("key").to_str().unwrap(),
-                "--to",
-                address_file.to_str().unwrap(),
+                constants::NODE_PRIVATE_KEY_FLAG,
+                dir.join(constants::KEY_FILE).to_string_lossy().as_ref(),
+                constants::TO_FLAG,
+                address_file.to_string_lossy().as_ref(),
             ],
         )?;
         let address = fs::read_to_string(address_file)?;
-        let enode = fs::read_to_string(dir.join("key.pub"))?
+        let enode = fs::read_to_string(dir.join(constants::PUBLIC_KEY_FILE))?
             .trim()
-            .trim_start_matches("0x")
+            .trim_start_matches(constants::HEX_PREFIX)
             .to_owned();
         nodes.push(Node {
             id: id.clone(),
             display_name: id.clone(),
-            role: "validator".into(),
+            role: constants::VALIDATOR_ROLE.into(),
             validator_address: Some(address.trim().into()),
-            enode_id: Some(format!("0x{enode}")),
-            rpc_url: format!("/rpc/{id}"),
-            ws_url: format!("/ws/{id}"),
+            enode_id: Some(format!("{}{enode}", constants::HEX_PREFIX)),
+            rpc_url: format!("{}{id}", constants::RPC_PATH_PREFIX),
+            ws_url: format!("{}{id}", constants::WS_PATH_PREFIX),
         });
     }
     for index in 1..=cfg.rpc_nodes {
-        let id = format!("rpcnode{index}");
+        let id = constants::rpc_id(index);
         let dir = cfg.nodes_dir().join(&id);
         let public_file = runtime.join(format!("{id}.pub"));
         run(
             &cfg.besu_bin(),
             &[
-                "public-key",
+                constants::PUBLIC_KEY_COMMAND,
                 "export",
-                "--node-private-key-file",
-                dir.join("key").to_str().unwrap(),
-                "--to",
-                public_file.to_str().unwrap(),
+                constants::NODE_PRIVATE_KEY_FLAG,
+                dir.join(constants::KEY_FILE).to_string_lossy().as_ref(),
+                constants::TO_FLAG,
+                public_file.to_string_lossy().as_ref(),
             ],
         )?;
         let enode = fs::read_to_string(public_file)?
             .trim()
-            .trim_start_matches("0x")
+            .trim_start_matches(constants::HEX_PREFIX)
             .to_owned();
         nodes.push(Node {
             id: id.clone(),
             display_name: id.clone(),
-            role: "rpc".into(),
+            role: constants::RPC_ROLE.into(),
             validator_address: None,
-            enode_id: Some(format!("0x{enode}")),
-            rpc_url: format!("/rpc/{id}"),
-            ws_url: format!("/ws/{id}"),
+            enode_id: Some(format!("{}{enode}", constants::HEX_PREFIX)),
+            rpc_url: format!("{}{id}", constants::RPC_PATH_PREFIX),
+            ws_url: format!("{}{id}", constants::WS_PATH_PREFIX),
         });
     }
     Ok(Manifest {
@@ -238,34 +271,37 @@ pub fn check(root: &Path) -> Result<()> {
     if m.nodes.is_empty() {
         bail!("manifest has no nodes");
     }
-    if !root.join("compose.generated.yaml").exists() {
+    if !root.join(constants::COMPOSE_FILE).exists() {
         bail!("missing generated Compose file");
     }
     println!("OK: chain {} with {} nodes", m.chain_id, m.nodes.len());
     Ok(())
 }
-fn static_nodes(cfg: &NetworkConfig) -> String {
+fn static_nodes(cfg: &NetworkConfig) -> Result<String> {
     let entries = (1..=cfg.validators)
-        .map(|i| {
-            let key = fs::read_to_string(cfg.nodes_dir().join(format!("validator{i}/key.pub")))
-                .unwrap_or_default();
-            format!(
-                "  \"enode://{}@validator{}:{}\"",
-                key.trim().trim_start_matches("0x"),
-                i,
+        .map(|index| {
+            let id = constants::validator_id(index);
+            let key_path = cfg.nodes_dir().join(&id).join(constants::PUBLIC_KEY_FILE);
+            let key = fs::read_to_string(&key_path)
+                .with_context(|| format!("read validator public key {}", key_path.display()))?;
+            Ok(format!(
+                "  \"enode://{}@{}:{}\"",
+                key.trim().trim_start_matches(constants::HEX_PREFIX),
+                id,
                 cfg.p2p_port
-            )
+            ))
         })
-        .collect::<Vec<_>>();
-    format!("[\n{}\n]\n", entries.join(",\n"))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(format!("[\n{}\n]\n", entries.join(",\n")))
 }
+
 fn compose_yaml(cfg: &NetworkConfig) -> Result<String> {
     let subnet = cfg.subnet.clone();
-    let mut out = format!("x-besu-def: &besu-def\n  restart: on-failure\n  image: hyperledger/besu:${{BESU_VERSION:-26.7.0}}\n  env_file: [./config/besu/.env]\n  entrypoint:\n    - /bin/bash\n    - -c\n    - |\n      /opt/besu/bin/besu --config-file=/config/config.toml --Xdns-enabled=true --p2p-host=$$BESU_P2P_HOST --nat-method=DOCKER --profile=ENTERPRISE\n\nservices:\n");
+    let mut out = String::from("x-besu-def: &besu-def\n  restart: on-failure\n  image: hyperledger/besu:${{BESU_VERSION:-26.7.0}}\n  env_file: [./config/besu/.env]\n  entrypoint:\n    - /bin/bash\n    - -c\n    - |\n      /opt/besu/bin/besu --config-file=/config/config.toml --Xdns-enabled=true --p2p-host=$$BESU_P2P_HOST --nat-method=DOCKER --profile=ENTERPRISE\n\nservices:\n");
     for i in 1..=cfg.validators {
         out.push_str(&service_block(
             cfg,
-            &format!("validator{i}"),
+            &constants::validator_id(i),
             i + 10,
             false,
         )?);
@@ -273,7 +309,7 @@ fn compose_yaml(cfg: &NetworkConfig) -> Result<String> {
     for i in 1..=cfg.rpc_nodes {
         out.push_str(&service_block(
             cfg,
-            &format!("rpcnode{i}"),
+            &constants::rpc_id(i),
             cfg.validators + i + 10,
             true,
         )?);
@@ -285,7 +321,10 @@ fn service_block(cfg: &NetworkConfig, id: &str, ordinal: u16, rpc: bool) -> Resu
     let ip = cfg.node_ip(ordinal)?;
     let mut s = format!("  {id}:\n    <<: *besu-def\n    container_name: {id}\n    environment:\n      SERVICE_NAME: {id}\n      BESU_P2P_HOST: {ip}\n    volumes:\n      - ./config/besu/config.generated.toml:/config/config.toml:ro\n      - ./config/besu/genesis.json:/config/genesis.json:ro\n      - ./config/besu/static-nodes.json:/config/static-nodes.json:ro\n      - ./config/nodes/{id}:/data\n    networks:\n      test-besu-network:\n        ipv4_address: {ip}\n");
     if rpc {
-        let index = id.trim_start_matches("rpcnode").parse::<u16>().unwrap_or(1);
+        let index = id
+            .trim_start_matches(constants::RPC_PREFIX)
+            .parse::<u16>()
+            .unwrap_or(1);
         let base = 8545 + (index - 1) * 10;
         s.push_str(&format!("    ports:\n      - \"127.0.0.1:{base}:8545\"\n      - \"127.0.0.1:{}:8546\"\n      - \"127.0.0.1:{}:8547\"\n", base+1, base+2));
     }
@@ -293,8 +332,8 @@ fn service_block(cfg: &NetworkConfig, id: &str, ordinal: u16, rpc: bool) -> Resu
 }
 fn besu_config(cfg: &NetworkConfig) -> String {
     let mut hosts = vec!["localhost".to_owned(), "127.0.0.1".to_owned()];
-    hosts.extend((1..=cfg.validators).map(|i| format!("validator{i}")));
-    hosts.extend((1..=cfg.rpc_nodes).map(|i| format!("rpcnode{i}")));
+    hosts.extend((1..=cfg.validators).map(constants::validator_id));
+    hosts.extend((1..=cfg.rpc_nodes).map(constants::rpc_id));
     format!(
         "genesis-file = \"/config/genesis.json\"\nnode-private-key-file = \"/data/key\"\nlogging = \"INFO\"\ndata-path = \"/data\"\np2p-port = {p2p}\nrpc-http-enabled = true\nrpc-http-host = \"0.0.0.0\"\nrpc-http-port = 8545\nrpc-http-api = [\"ETH\", \"NET\", \"QBFT\", \"ADMIN\", \"WEB3\"]\nrpc-http-cors-origins = [\"all\"]\nrpc-ws-enabled = true\nrpc-ws-host = \"0.0.0.0\"\nrpc-ws-port = 8546\nrpc-ws-api = [\"ETH\", \"NET\", \"QBFT\", \"ADMIN\", \"WEB3\"]\ngraphql-http-enabled = true\ngraphql-http-host = \"0.0.0.0\"\ngraphql-http-port = 8547\ngraphql-http-cors-origins = [\"all\"]\nhost-allowlist = [{hosts}]\nstatic-nodes-file = \"/config/static-nodes.json\"\ndiscovery-enabled = true\nmetrics-enabled = true\nmetrics-host = \"0.0.0.0\"\nmetrics-port = 9545\nmetrics-protocol = \"PROMETHEUS\"\n",
         p2p = cfg.p2p_port,
@@ -308,10 +347,10 @@ fn besu_config(cfg: &NetworkConfig) -> String {
 fn observer_compose_yaml(cfg: &NetworkConfig) -> String {
     let mut out = String::from("services:\n  collector:\n    profiles: [observer]\n    build:\n      context: ./collector\n      dockerfile: Dockerfile\n    image: besu-observation-collector:0.1.0\n    environment:\n      COLLECTOR_LISTEN_ADDR: 0.0.0.0:9080\n      RUST_LOG: info\n    networks: [besu-observer-network]\n");
     for i in 1..=cfg.validators {
-        out.push_str(&observer_node_block(&format!("validator{i}"), &cfg.root));
+        out.push_str(&observer_node_block(&constants::validator_id(i), &cfg.root));
     }
     for i in 1..=cfg.rpc_nodes {
-        out.push_str(&observer_node_block(&format!("rpcnode{i}"), &cfg.root));
+        out.push_str(&observer_node_block(&constants::rpc_id(i), &cfg.root));
     }
     out.push_str("  visualizer-gateway:\n    networks:\n      test-besu-network: {}\n      besu-observer-network: {}\nnetworks:\n  besu-observer-network:\n    name: besu-observer-network\n    driver: bridge\n");
     out

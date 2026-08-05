@@ -1,3 +1,4 @@
+use crate::constants;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
@@ -79,13 +80,13 @@ impl NetworkConfig {
         Ok(Ipv4Addr::from(octets))
     }
     pub fn config_dir(&self) -> PathBuf {
-        self.root.join("config")
+        self.root.join(constants::CONFIG_DIR)
     }
     pub fn nodes_dir(&self) -> PathBuf {
-        self.config_dir().join("nodes")
+        self.root.join(constants::NODES_DIR)
     }
     pub fn besu_bin(&self) -> String {
-        std::env::var("BESU_BIN_PATH").unwrap_or_else(|_| "besu".into())
+        std::env::var("BESU_BIN_PATH").unwrap_or_else(|_| constants::BESU_BINARY.into())
     }
 }
 
@@ -119,7 +120,7 @@ impl ConfigArgs for crate::NetworkArgs {
 }
 
 pub fn load_manifest(root: &Path) -> Result<Manifest> {
-    let path = root.join("config/network-manifest.json");
+    let path = root.join(constants::MANIFEST_FILE);
     let data =
         std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
     Ok(serde_json::from_str(&data)?)

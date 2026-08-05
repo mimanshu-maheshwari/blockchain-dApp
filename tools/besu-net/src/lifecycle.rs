@@ -1,28 +1,32 @@
+use crate::constants;
 use anyhow::{bail, Result};
 use std::path::Path;
 use std::process::Command;
 
 pub fn compose(root: &Path, action: &str, observer: bool, extra: &[String]) -> Result<()> {
-    if action == "up" {
+    if action == constants::COMPOSE_UP {
         validate_existing_network(root)?;
         if observer {
             let plugin = ensure_observer_plugin(root)?;
             rewrite_observer_plugin_reference(root, &plugin)?;
         }
     }
-    let mut cmd = Command::new("docker");
-    cmd.current_dir(root)
-        .args(["compose", "-f", "compose.generated.yaml"]);
+    let mut cmd = Command::new(constants::DOCKER_BINARY);
+    cmd.current_dir(root).args([
+        constants::COMPOSE_COMMAND,
+        constants::COMPOSE_FILE_FLAG,
+        constants::COMPOSE_FILE,
+    ]);
     if observer {
         cmd.args([
-            "-f",
-            "compose.observer.generated.yaml",
-            "--profile",
-            "observer",
+            constants::COMPOSE_FILE_FLAG,
+            constants::OBSERVER_COMPOSE_FILE,
+            constants::COMPOSE_PROFILE_FLAG,
+            constants::OBSERVER_PROFILE,
         ]);
     }
     cmd.arg(action);
-    if action == "up" {
+    if action == constants::COMPOSE_UP {
         cmd.arg("-d");
     }
     cmd.args(extra);
@@ -34,20 +38,20 @@ pub fn compose(root: &Path, action: &str, observer: bool, extra: &[String]) -> R
 }
 
 pub fn destroy(root: &Path) -> Result<()> {
-    if root.join("compose.generated.yaml").exists() {
-        let _ = compose(root, "down", true, &[]);
+    if root.join(constants::COMPOSE_FILE).exists() {
+        let _ = compose(root, constants::COMPOSE_DOWN, true, &[]);
     }
     remove_generated_nodes(root)?;
-    remove_root_owned_dir(&root.join(".runtime/grafana"))?;
-    std::fs::remove_dir_all(root.join(".runtime/besu-net")).ok();
+    remove_root_owned_dir(&root.join(constants::GRAFANA_RUNTIME_DIR))?;
+    std::fs::remove_dir_all(root.join(constants::RUNTIME_DIR)).ok();
     for path in [
-        "compose.generated.yaml",
-        "compose.observer.generated.yaml",
-        "Caddyfile.generated",
-        "prometheus.generated.yml",
-        "config/network-manifest.json",
-        "config/besu/static-nodes.json",
-        "config/besu/config.generated.toml",
+        constants::COMPOSE_FILE,
+        constants::OBSERVER_COMPOSE_FILE,
+        constants::CADDYFILE,
+        constants::PROMETHEUS_CONFIG,
+        constants::MANIFEST_FILE,
+        constants::STATIC_NODES_FILE,
+        constants::GENERATED_CONFIG_FILE,
     ] {
         let p = root.join(path);
         if p.exists() {
@@ -61,20 +65,20 @@ fn remove_root_owned_dir(path: &Path) -> Result<()> {
     if !path.exists() {
         return Ok(());
     }
-    let mount = format!("{}:/data", path.display());
-    let status = Command::new("docker")
+    let mount = constants::MOUNT_FORMAT.replace("{}", &path.display().to_string());
+    let status = Command::new(constants::DOCKER_BINARY)
         .args([
-            "run",
-            "--rm",
-            "--user",
-            "0:0",
-            "--entrypoint",
-            "/bin/bash",
-            "-v",
+            constants::DOCKER_RUN,
+            constants::DOCKER_REMOVE,
+            constants::USER_FLAG,
+            constants::ROOT_USER,
+            constants::ENTRYPOINT_FLAG,
+            constants::BASH_BINARY,
+            constants::VOLUME_FLAG,
             &mount,
-            "hyperledger/besu:26.7.0",
-            "-lc",
-            "rm -rf /data/* /data/.[!.]* /data/..?*",
+            constants::BESU_IMAGE,
+            constants::SHELL_FLAG,
+            constants::CLEANUP_COMMAND,
         ])
         .status()?;
     if !status.success() {
@@ -88,24 +92,24 @@ fn remove_root_owned_dir(path: &Path) -> Result<()> {
 }
 
 fn remove_generated_nodes(root: &Path) -> Result<()> {
-    let nodes = root.join("config/nodes");
+    let nodes = root.join(constants::NODES_DIR);
     if !nodes.exists() {
         return Ok(());
     }
-    let mount = format!("{}:/data", nodes.display());
-    let status = Command::new("docker")
+    let mount = constants::MOUNT_FORMAT.replace("{}", &nodes.display().to_string());
+    let status = Command::new(constants::DOCKER_BINARY)
         .args([
-            "run",
-            "--rm",
-            "--user",
-            "0:0",
-            "--entrypoint",
-            "/bin/bash",
-            "-v",
+            constants::DOCKER_RUN,
+            constants::DOCKER_REMOVE,
+            constants::USER_FLAG,
+            constants::ROOT_USER,
+            constants::ENTRYPOINT_FLAG,
+            constants::BASH_BINARY,
+            constants::VOLUME_FLAG,
             &mount,
-            "hyperledger/besu:26.7.0",
-            "-lc",
-            "rm -rf /data/* /data/.[!.]* /data/..?*",
+            constants::BESU_IMAGE,
+            constants::SHELL_FLAG,
+            constants::CLEANUP_COMMAND,
         ])
         .status()?;
     if !status.success() {
@@ -137,7 +141,7 @@ fn ensure_observer_plugin(root: &Path) -> Result<String> {
     if !script.exists() {
         bail!("observer plugin JAR is missing; build-plugin.sh was not found");
     }
-    let status = Command::new("bash")
+    let status = Command::new(constants::BASH_COMMAND)
         .arg(&script)
         .current_dir(root)
         .status()?;
@@ -149,7 +153,7 @@ fn ensure_observer_plugin(root: &Path) -> Result<String> {
 }
 
 fn rewrite_observer_plugin_reference(root: &Path, plugin: &str) -> Result<()> {
-    let path = root.join("compose.observer.generated.yaml");
+    let path = root.join(constants::OBSERVER_COMPOSE_FILE);
     let content = std::fs::read_to_string(&path)?;
     let prefix = "        source: ./besu-observer-plugin/build/libs/";
     let updated = content
@@ -168,17 +172,17 @@ fn rewrite_observer_plugin_reference(root: &Path, plugin: &str) -> Result<()> {
 }
 
 fn validate_existing_network(root: &Path) -> Result<()> {
-    let metadata = root.join(".runtime/besu-net/topology.json");
+    let metadata = root.join(constants::RUNTIME_DIR.to_owned() + "/" + constants::TOPOLOGY_FILE);
     if !metadata.exists() {
         return Ok(());
     }
     let expected: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&metadata)?)?;
-    let output = Command::new("docker")
+    let output = Command::new(constants::DOCKER_BINARY)
         .args([
-            "network",
-            "inspect",
-            "test-besu-network",
-            "--format",
+            constants::DOCKER_NETWORK_COMMAND,
+            constants::DOCKER_INSPECT_COMMAND,
+            constants::BESU_NETWORK_NAME,
+            constants::DOCKER_FORMAT_FLAG,
             "{{(index .IPAM.Config 0).Subnet}}",
         ])
         .output();
@@ -187,7 +191,7 @@ fn validate_existing_network(root: &Path) -> Result<()> {
             let actual = String::from_utf8_lossy(&output.stdout).trim().to_owned();
             if let Some(want) = expected.get("subnet").and_then(|v| v.as_str()) {
                 if !actual.is_empty() && actual != want {
-                    bail!("Docker network test-besu-network has subnet {actual}, but generated topology requires {want}; run destroy first");
+                    bail!("Docker network {} has subnet {actual}, but generated topology requires {want}; run destroy first", constants::BESU_NETWORK_NAME);
                 }
             }
         }
