@@ -15,6 +15,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
     @JsonSubTypes.Type(value = ObservationPayload.BlockAccepted.class, name = "block_accepted"),
     @JsonSubTypes.Type(value = ObservationPayload.BlockMessageReceived.class, name = "block_message_received"),
     @JsonSubTypes.Type(value = ObservationPayload.BlockReorg.class, name = "block_reorg"),
+    @JsonSubTypes.Type(value = ObservationPayload.BlockPropagated.class, name = "block_propagated"),
     @JsonSubTypes.Type(value = ObservationPayload.TransactionAdded.class, name = "transaction_added"),
     @JsonSubTypes.Type(value = ObservationPayload.TransactionMessageReceived.class, name = "transaction_message_received"),
     @JsonSubTypes.Type(value = ObservationPayload.TransactionDropped.class, name = "transaction_dropped"),

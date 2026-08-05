@@ -109,7 +109,7 @@ pub enum Observation {
         block_hash: Option<String>,
         decoding: DecodeStatus,
     },
-    BlockPropogated {
+    BlockPropagated {
         block_hash: String,
         parent_hash: String,
         number: u64,
@@ -583,5 +583,27 @@ mod tests {
         let response: IngestResponse = serde_json::from_slice(&body).unwrap();
         assert_eq!(response.accepted, 9);
         assert_eq!(response.duplicates, 0);
+    }
+    #[test]
+    fn deserialize_block_propagated() {
+        let json = r#"
+    {
+        "kind": "block_propagated",
+        "block_hash": "0xabc",
+        "parent_hash": "0xdef",
+        "number": 19
+    }
+    "#;
+
+        let observation: Observation = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            observation,
+            Observation::BlockPropagated {
+                block_hash: "0xabc".to_owned(),
+                parent_hash: "0xdef".to_owned(),
+                number: 19,
+            }
+        );
     }
 }

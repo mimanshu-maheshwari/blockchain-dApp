@@ -19,11 +19,6 @@ repositories {
     mavenCentral()
 }
 
-// def besuHome = providers.environmentVariable('BESU_HOME')
-//     .orElse("${rootProject.projectDir}/.besu-dist/besu-26.7.0")
-//     .get()
-// def expectedBesuApi = file("${besuHome}/lib/besu-plugin-api-26.7.0.jar")
-
 dependencies {
     // Besu does not publish plugin-api to Maven Central. Compile against the exact release
     // distribution used at runtime: BESU_HOME=/path/to/besu-26.7.0.
@@ -38,15 +33,6 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.13.1'
     testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.17'
 }
-
-// tasks.withType(JavaCompile).configureEach {
-//     doFirst {
-//         if (!expectedBesuApi.isFile()) {
-//             throw new GradleException("Besu 26.7.0 plugin API not found at ${expectedBesuApi}. " +
-//                 "Run ./prepare-besu.sh, or set BESU_HOME to an extracted besu-26.7.0 distribution.")
-//         }
-//     }
-// }
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
