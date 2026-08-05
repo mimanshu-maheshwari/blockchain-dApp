@@ -57,3 +57,6 @@ prometheus.generated.yml
 visualizer/.cargo/
 
 .runtime/grafana/
+
+static/demo/*.webm
+static/demo/palette.png

@@ -4,6 +4,8 @@ An educational Hyperledger Besu QBFT network with a Rust/egui WebAssembly visual
 
 This is a learning and visualization tool. It is not a production network monitor: observations are bounded, local, and sometimes incomplete.
 
+![init-demo.gif](./static/demo/init-demo.png)
+
 ## How the pieces fit
 
 ```text
@@ -35,7 +37,6 @@ From the repository root:
 
 ```bash
 ./setup.sh init
-cd visualizer && trunk build --release && cd ..
 ./setup.sh up
 ```
 
@@ -54,11 +55,18 @@ The Rust `besu-net` CLI is the maintained setup path. `setup.sh` is a thin wrapp
 
 ```bash
 ./setup.sh init --validators 5 --rpc-nodes 2
-cd visualizer && trunk build --release && cd ..
 ./setup.sh up
 ```
 
 This generates real Besu validator keys/genesis, RPC keys, service-name enodes, static peers, Compose, Caddy routes, Prometheus targets, and `config/network-manifest.json`.
+
+The generated gateway serves the already-built visualizer bundle from `visualizer/dist/`. If you are changing the visualizer UI itself, rebuild that bundle with Trunk before restarting the network:
+
+```bash
+cd visualizer
+trunk build --release
+cd ..
+```
 
 Useful commands:
 
@@ -171,7 +179,7 @@ Do not use `--volumes` unless you intentionally want Docker volumes removed.
 
 ## Development and component docs
 
-Build the visualizer bundle:
+Rebuild the visualizer bundle after UI changes:
 
 ```bash
 cd visualizer
@@ -180,7 +188,7 @@ trunk build --release
 trunk serve --port 8081
 ```
 
-Open <http://localhost:8081>; it still expects the gateway at `localhost:8080`.
+Open <http://localhost:8081>; it still expects the gateway at `localhost:8080`. This is a visualizer development loop, not a prerequisite for starting the generated Besu network itself.
 
 Component-specific instructions:
 
