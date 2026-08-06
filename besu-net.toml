@@ -1,0 +1,61 @@
+# Single source of truth for the local Besu network.
+#
+# Precedence, lowest to highest:
+#   built-in defaults  <  this file  <  BESU_NET_* environment variables  <  CLI flags
+#
+# Every generated artifact (compose.generated.yaml, Caddyfile.generated,
+# prometheus.generated.yml, config/besu/config.generated.toml, the root .env,
+# and the Gradle build of the observer plugin) is derived from these values.
+# Changing the Besu version here changes it everywhere; do not pin it elsewhere.
+
+[versions]
+besu = "26.7.0"
+plugin = "0.1.0"
+
+[schema]
+# Observation wire contract shared by the Java plugin, the collector, and the
+# visualizer. This is a protocol version, not a preference: bump it only when the
+# observation payload shape changes, and update all three implementations together.
+observation = 2
+# network-manifest.json schema consumed by the visualizer.
+manifest = 1
+
+[images]
+besu = "hyperledger/besu"
+prometheus = "prom/prometheus:latest"
+grafana = "grafana/grafana:latest"
+caddy = "caddy:2.10-alpine"
+collector = "besu-observation-collector"
+
+[topology]
+validators = 4
+rpc_nodes = 1
+chain_id = 1337
+p2p_port = 30303
+subnet = "172.16.239.0/24"
+# First host octet assigned to a node inside the subnet. Nodes take
+# ip_offset + 1, ip_offset + 2, ... in validator-then-RPC order.
+ip_offset = 10
+
+[ports]
+# Published on the host.
+gateway = 8080
+grafana = 3000
+prometheus = 9090
+# RPC node n publishes rpc_base + (n - 1) * rpc_stride and the two ports above it.
+rpc_base = 8545
+rpc_stride = 10
+# Listened on inside each container.
+rpc_http = 8545
+rpc_ws = 8546
+graphql = 8547
+metrics = 9545
+collector = 9080
+
+[networks]
+besu = "test-besu-network"
+observer = "besu-observer-network"
+
+[names]
+validator_prefix = "validator"
+rpc_prefix = "rpcnode"

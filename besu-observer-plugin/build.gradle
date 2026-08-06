@@ -1,9 +1,20 @@
 plugins {
     id 'java'
+    id 'net.consensys.besu-plugin-distribution' version '0.2.1'
 }
 
+// Versions come from besu-net.toml via `besu-net plugin build`, which passes
+// -PbesuVersion / -PpluginVersion. gradle.properties holds the same values as a
+// fallback so a standalone `./gradlew jar` still works; `besu-net check` fails
+// if the two ever drift apart.
+def besuVersionValue = providers.gradleProperty('besuVersion').get()
+def pluginVersionValue = providers.gradleProperty('pluginVersion').get()
+
+besuPlugin {
+    besuVersion = besuVersionValue
+}
 group = 'dev.educational.besu'
-version = '0.1.0'
+version = pluginVersionValue
 
 java {
     toolchain {
@@ -15,16 +26,9 @@ repositories {
     mavenCentral()
 }
 
-def besuHome = providers.environmentVariable('BESU_HOME')
-    .orElse("${rootProject.projectDir}/.besu-dist/besu-26.7.0")
-    .get()
-def expectedBesuApi = file("${besuHome}/lib/besu-plugin-api-26.7.0.jar")
-
 dependencies {
-    // Besu does not publish plugin-api to Maven Central. Compile against the exact release
-    // distribution used at runtime: BESU_HOME=/path/to/besu-26.7.0.
-    compileOnly fileTree(dir: "${besuHome}/lib", include: ['*.jar'])
-
+    // The besu-plugin-distribution plugin resolves the plugin API for the
+    // configured besuVersion, so no local Besu installation is required.
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.19.1'
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.19.1'
 
@@ -33,12 +37,17 @@ dependencies {
     testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.17'
 }
 
-tasks.withType(JavaCompile).configureEach {
-    doFirst {
-        if (!expectedBesuApi.isFile()) {
-            throw new GradleException("Besu 26.7.0 plugin API not found at ${expectedBesuApi}. " +
-                "Run ./prepare-besu.sh, or set BESU_HOME to an extracted besu-26.7.0 distribution.")
-        }
+// Emit the resolved versions as a resource so the plugin reports the versions it
+// was actually built against instead of hardcoding them in Java source.
+def generateVersionProperties = tasks.register('generateVersionProperties', WriteProperties) {
+    destinationFile = layout.buildDirectory.file('generated/version/version.properties')
+    property 'besuVersion', besuVersionValue
+    property 'pluginVersion', pluginVersionValue
+}
+
+sourceSets {
+    main {
+        output.dir(generateVersionProperties.map { it.destinationFile.get().asFile.parentFile })
     }
 }
 
@@ -53,7 +62,7 @@ jar {
         attributes(
             'Implementation-Title': 'besu-observer-plugin',
             'Implementation-Version': project.version,
-            'Besu-Plugin-API-Version': '26.7.0'
+            'Besu-Plugin-API-Version': besuVersionValue
         )
     }
     from {
@@ -61,4 +70,3 @@ jar {
     }
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
 }
-

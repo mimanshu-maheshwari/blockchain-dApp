@@ -39,7 +39,7 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 
 ## Completed foundation
 
-- [x] Pin the Compose Besu default to 26.7.0.
+- [x] Declare the Besu version once, in `besu-net.toml`, and interpolate it into generated Compose.
 - [x] Keep node, monitoring, and collector ports internal; publish only the visualizer gateway.
 - [x] Restrict RPC namespaces and local browser origins.
 - [x] Generate a non-secret manifest with service identities and same-origin gateway paths.
@@ -49,14 +49,14 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 - [x] Select the `test-besu-network` P2P address when Besu services are dual-homed.
 - [x] Add the Rust visualizer domain model, reducer, RPC fleet, graph rendering, inspectors, filters, reconnect handling, and bounded history.
 - [x] Add source implementations for the in-memory Rust collector and Besu observer plugin.
-- [x] Add a containerized collector and optional observer Compose override that requires the prebuilt Besu 26.7.0 plugin JAR.
+- [x] Add a containerized collector and optional observer Compose override that requires the prebuilt plugin JAR.
 - [x] Validate both the default Compose model and the pinned observer-profile model.
-- [x] Add the Rust `besu-net` CLI for dynamic validator/RPC generation and lifecycle operations, with the legacy setup preserved under `scripts/setup-legacy.sh`.
+- [x] Add the Rust `besu-net` CLI for dynamic validator/RPC generation and lifecycle operations.
 
 ## Dynamic topology hardening
 
 - [x] Classify RPC clients from the manifest role so rpcnode1/rpcnode2 and other generated IDs work.
-- [x] Label tracked Compose, Besu, and Prometheus files as legacy static examples.
+- [x] Remove the legacy static Compose, Besu, and Prometheus files; the generator is the only source.
 - [x] Generate runtime Besu config and host allowlists from the requested topology.
 - [x] Derive node addresses and p2p-host selection from a custom subnet.
 - [x] Serve the current generated network manifest from the gateway without stale build output.
@@ -64,6 +64,29 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 - [x] Configure generated RPC CORS, DNS resolution, and WebSocket APIs/ports.
 - [x] Refuse startup when generated topology/network state does not match the requested configuration.
 - [x] Remove container-owned generated node data during destroy.
+
+## Portability and configuration hardening
+
+- [x] Introduce `besu-net.toml` as the single source for versions, schema numbers, images, ports, networks, and topology, with precedence: defaults < file < `BESU_NET_*` < CLI flags.
+- [x] Generate Compose from typed structs via `serde_yaml` instead of escaped string literals, and assert the output round-trips as valid YAML.
+- [x] Run all Besu operator commands inside the pinned `hyperledger/besu` image; drop the host Besu installation and `BESU_BIN_PATH`.
+- [x] Replace `openssl`, `mkdir`, `rm -rf`, `curl`, `sha256sum`, and `tar` subprocesses with `std::fs` and Rust crates.
+- [x] Use `--mount type=bind` and strip the Windows `\\?\` prefix so drive-letter paths reach Docker intact.
+- [x] Pass `--user uid:gid` on Unix so generated files are owned by the invoking user; attempt in-process deletion before escalating to a root container.
+- [x] Add `setup.ps1` and `setup.cmd` beside `setup.sh`, and pass `--root` so the CLI no longer operates on the caller's working directory.
+- [x] Fold `build-plugin.sh` and `prepare-besu.sh` into `besu-net plugin build`; resolve executables with Windows `.exe`/`.cmd`/`.bat` probing.
+- [x] Commit the Gradle wrapper and drive `besuVersion`/`pluginVersion` from `besu-net.toml`, with `gradle.properties` as a standalone fallback.
+- [x] Add a root Cargo workspace with the wasm-only visualizer excluded from default members, and build the collector image from the repository root.
+- [x] Add `besu-net doctor` to report external tool availability with per-platform hints.
+- [x] Rebuild the visualizer bundle on `up` when it is missing or stale, with `--skip-ui` to opt out.
+- [x] Emit `version.properties` from Gradle so the plugin reports built versions rather than hardcoded literals.
+- [x] Assert schema and version agreement across `besu-net.toml`, the collector, the plugin, and the shared contract fixture.
+- [x] Raise the shared contract fixture to observation schema 2, matching the plugin and collector; it had been left at 1 and the collector test was failing.
+- [x] Serve the network manifest from outside the read-only site root, so the gateway starts even when the visualizer bundle has never been built.
+- [x] Force a rebuild of build-backed Compose services on `up --observer`, so a stale `besu-observation-collector` image tag is never silently reused.
+- [x] Exclude the Besu version from the topology guard, so bumping it no longer demands a chain wipe; reuse derived key artifacts so `render` stays offline.
+- [ ] Verify the full `init`/`up`/`down` cycle on macOS and Linux; only Windows has been exercised end to end so far.
+- [ ] Decide whether the generated collector service should carry the hardening options (`read_only`, `cap_drop`, `no-new-privileges`, tmpfs) that the deleted legacy overlay had.
 
 ## MVP work
 
@@ -101,7 +124,7 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 ## Documentation and shutdown status
 
 - [x] Document beginner start, verify, stop, restart, and full-reset steps in README.md.
-- [x] Preserve the pre-Rust setup implementation byte-for-byte at `scripts/setup-legacy.sh` as a recovery fallback while the Rust orchestration CLI is introduced.
+- [x] Remove `scripts/setup-legacy.sh`: it required `sudo`/`mapfile`, its `ROOT_DIR` broke when it moved into `scripts/`, and its port scheme contradicted the generator's. Git history preserves it.
 - [x] Document the observer overlay shutdown command and the network Resource is still in use recovery.
 - [x] Explain that docker compose down preserves chain data, while setup.sh regenerates the local network.
 - [x] Validate README.md with git diff --check.
@@ -113,14 +136,16 @@ Kafka is optional and deferred. Add it behind collector only when durable replay
 
 Push the source, configuration templates, and documentation:
 
-- README.md, TODO.md, .gitignore, .markdownlint.json
-- compose.yaml, compose.observer.yaml, setup.sh
-- config/besu/config.toml
+- README.md, TODO.md, .gitignore, .dockerignore, .markdownlint.json
+- besu-net.toml — the single source of truth for versions and topology; contains no secrets
+- setup.sh, setup.ps1, setup.cmd
+- Cargo.toml and Cargo.lock at the repository root (workspace manifest and shared lockfile)
+- tools/besu-net/ source and Cargo.toml
 - config/besu/qbftConfigFile.json and its tracked .bkp file
 - config/network-manifest.example.json
-- besu-observer-plugin/ source and build files, excluding generated directories listed below
-- collector/ source, tests/fixtures, Cargo.toml, Cargo.lock, Dockerfile, and README
-- visualizer/ Rust source, Cargo.toml, Cargo.lock, Trunk.toml, Caddyfile, HTML, and example network configuration
+- besu-observer-plugin/ source, build.gradle, gradle.properties, and the Gradle wrapper (gradlew, gradlew.bat, gradle/wrapper/)
+- collector/ source, contract fixtures, Cargo.toml, Dockerfile, and README
+- visualizer/ Rust source, Cargo.toml, Trunk.toml, HTML, and example network configuration
 - javascript-app/hardhat.config.js and the existing contract, scripts, package manifests, and lockfiles
 - Other pre-existing tracked application files that contain no credentials
 
@@ -135,13 +160,15 @@ git diff --cached --name-only
 
 Never commit secrets, private keys, generated chain state, or local build output:
 
-- config/besu/.env, javascript-app/.env, or any other .env file
+- The generated root .env, config/besu/.env, javascript-app/.env, or any other .env file
+- besu-net.local.toml, if used for machine-specific overrides
+- compose.generated.yaml, compose.observer.generated.yaml, Caddyfile.generated, prometheus.generated.yml
 - config/nodes/, config/besu/networkFiles/, generated genesis.json, static-nodes.json, and config/network-manifest.json
-- besu-observer-plugin/.besu-dist/, besu-observer-plugin/build/, and generated plugin JARs
-- collector/target/, visualizer/target/, Java target/ directories, and any **/build/ output
+- besu-observer-plugin/build/ and generated plugin JARs
+- target/ at the repository root, Java target/ directories, and any **/build/ output
 - **/node_modules/, javascript-app/artifacts/, and javascript-app/cache/
 - visualizer/dist/ and generated network-manifest.json (rebuild with Trunk)
-- prometheus/prometheus-data/, logs, screenshots, and temporary files
+- .runtime/, logs, screenshots, and temporary files
 - .agents/, .codex/, editor metadata, and machine-specific tooling state
 
 Use git add with explicit paths rather than git add . until the first clean commit has been reviewed.

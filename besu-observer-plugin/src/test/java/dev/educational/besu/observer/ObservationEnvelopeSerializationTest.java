@@ -16,8 +16,12 @@ class ObservationEnvelopeSerializationTest {
   private static final UUID BOOT_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
   private static final Instant OBSERVED_AT = Instant.parse("2026-08-04T08:00:00Z");
 
+  /**
+   * The fixture is shared with the Rust collector, which asserts the same file parses and is
+   * accepted. Both sides therefore fail if either drifts from the wire contract.
+   */
   @Test
-  void allTypedPayloadsMatchTheSharedVersionOneContract() throws Exception {
+  void allTypedPayloadsMatchTheSharedContract() throws Exception {
     final List<ObservationEnvelope> observations = List.of(
         envelope(
             1,
@@ -59,7 +63,7 @@ class ObservationEnvelopeSerializationTest {
         envelope(9, new ObservationPayload.ObserverHealth(3, 2)));
 
     final JsonNode actual = BatchSender.objectMapper().valueToTree(new ObservationBatch(observations));
-    final Path fixture = Path.of("..", "collector", "contract-fixtures", "plugin-observations-v1.json");
+    final Path fixture = Path.of("..", "collector", "contract-fixtures", "plugin-observations-v2.json");
     final JsonNode expected = BatchSender.objectMapper().readTree(Files.readString(fixture));
     // JSON has one integral number type; Jackson's tree equality nevertheless
     // distinguishes
@@ -72,15 +76,18 @@ class ObservationEnvelopeSerializationTest {
 
   private static ObservationEnvelope envelope(
       final long sequence, final ObservationPayload payload) {
+    // Versions and schema come from the build rather than literals, so a bump in
+    // besu-net.toml surfaces here as a fixture mismatch instead of passing
+    // silently against stale expectations.
     return new ObservationEnvelope(
-        1,
+        BesuObserverPlugin.SCHEMA_VERSION,
         "validator1",
         BOOT_ID,
         sequence,
         OBSERVED_AT,
         null,
-        "26.7.0",
-        "0.1.0",
+        BuildInfo.besuVersion(),
+        BuildInfo.pluginVersion(),
         payload);
   }
 }

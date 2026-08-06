@@ -58,6 +58,8 @@ final class BatchSender implements Runnable {
         if (!batch.isEmpty()) {
           try {
             send(batch);
+          } catch (PermanentDeliveryException invalidBatch) {
+            LOG.error("Dropping permanently rejected observation batch", invalidBatch);
           } catch (IOException deliveryFailure) {
             batch.forEach(queue::offer);
             LOG.warn("Failed to deliver Besu observations; events were returned to the bounded queue", deliveryFailure);
@@ -82,14 +84,20 @@ final class BatchSender implements Runnable {
 
   private void send(final List<ObservationEnvelope> batch) throws IOException, InterruptedException {
     final byte[] body = mapper.writeValueAsBytes(new ObservationBatch(batch));
+    LOG.info("Request JSON: {}", new String(body, java.nio.charset.StandardCharsets.UTF_8));
     final HttpRequest request = HttpRequest.newBuilder(config.collectorUri())
         .timeout(config.requestTimeout())
         .header("Content-Type", "application/json")
         .POST(HttpRequest.BodyPublishers.ofByteArray(body))
         .build();
-    final HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
+    final HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    if (response.statusCode() == 422) {
+      throw new PermanentDeliveryException("collector rejected observation batch: " + response.body());
+    }
     if (response.statusCode() < 200 || response.statusCode() >= 300) {
-      throw new IOException("collector returned HTTP " + response.statusCode() + " at " + Instant.now());
+      LOG.error("Collector response: status={}, body={}", response.statusCode(), response.body());
+      throw new IOException(
+          "collector returned HTTP " + response.statusCode() + ": " + response.body() + " at " + Instant.now());
     }
   }
 }

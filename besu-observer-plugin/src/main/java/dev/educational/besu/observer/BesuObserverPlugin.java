@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -14,7 +15,10 @@ import org.hyperledger.besu.datatypes.Transaction;
 import org.hyperledger.besu.plugin.BesuPlugin;
 import org.hyperledger.besu.plugin.ServiceManager;
 import org.hyperledger.besu.plugin.data.AddedBlockContext;
+import org.hyperledger.besu.plugin.data.BadBlockCause;
 import org.hyperledger.besu.plugin.data.BlockHeader;
+import org.hyperledger.besu.plugin.data.LogWithMetadata;
+import org.hyperledger.besu.plugin.data.PropagatedBlockContext;
 import org.hyperledger.besu.plugin.data.SyncStatus;
 import org.hyperledger.besu.plugin.data.p2p.Capability;
 import org.hyperledger.besu.plugin.data.p2p.PeerConnection;
@@ -23,11 +27,28 @@ import org.hyperledger.besu.plugin.services.p2p.P2PService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public final class BesuObserverPlugin implements BesuPlugin {
+public final class BesuObserverPlugin implements
+    BesuPlugin,
+    BesuEvents.TransactionAddedListener,
+    BesuEvents.BlockAddedListener,
+    BesuEvents.BlockPropagatedListener,
+    BesuEvents.TransactionDroppedListener,
+    BesuEvents.SyncStatusListener,
+    BesuEvents.BlockReorgListener,
+    BesuEvents.LogListener,
+    BesuEvents.BadBlockListener,
+    P2PService.ConnectionListener,
+    P2PService.DisconnectionListener {
   private static final Logger LOG = LoggerFactory.getLogger(BesuObserverPlugin.class);
-  private static final int SCHEMA_VERSION = 1;
-  private static final String TARGET_BESU_VERSION = "26.7.0";
-  private static final String PLUGIN_VERSION = "0.1.0";
+  private static final String PLUGIN_NAME = "educational-besu-observer";
+  // Wire contract shared with the collector and the visualizer. This is a
+  // protocol version, not configuration: bump it only when the observation
+  // payload shape changes, and update all consumers together. It is mirrored in
+  // besu-net.toml under [schema].observation, which SchemaVersionTest enforces.
+  static final int SCHEMA_VERSION = 2;
+  // Resolved at build time from besu-net.toml; never hardcoded here.
+  private static final String TARGET_BESU_VERSION = BuildInfo.besuVersion();
+  private static final String PLUGIN_VERSION = BuildInfo.pluginVersion();
   private static final SimpleCapability QBFT_CAPABILITY = new SimpleCapability("istanbul", 100);
   // Besu deployments negotiate different eth protocol revisions. Besu 26.7
   // commonly negotiates eth/71, while older peers may use 66-70. Subscribe to
@@ -45,10 +66,12 @@ public final class BesuObserverPlugin implements BesuPlugin {
   private PluginConfig config;
   private ObservationQueue queue;
   private Thread senderThread;
+  private final AtomicBoolean hasStartedSyncing = new AtomicBoolean();
+  private final AtomicBoolean initialSyncCompleted = new AtomicBoolean();
 
   @Override
   public String getName() {
-    return "educational-besu-observer";
+    return PLUGIN_NAME;
   }
 
   @Override
@@ -89,13 +112,29 @@ public final class BesuObserverPlugin implements BesuPlugin {
             events::removeTransactionDroppedListener));
     eventListeners.add(
         new ListenerRegistration(
-            events.addSyncStatusListener(this::onSyncStatus), events::removeSyncStatusListener));
+            events.addSyncStatusListener(this::onSyncStatusChanged), events::removeSyncStatusListener));
+    eventListeners.add(
+        new ListenerRegistration(
+            events.addBlockPropagatedListener(this::onBlockPropagated),
+            events::removeBlockPropagatedListener));
 
+    eventListeners.add(
+        new ListenerRegistration(
+            events.addBadBlockListener(this::onBadBlockAdded),
+            events::removeBadBlockListener));
+
+    eventListeners.add(
+        new ListenerRegistration(
+            events.addLogListener(
+                List.of(),
+                List.of(),
+                this::onLogEmitted),
+            events::removeLogListener));
     // These public API subscriptions currently have no unsubscribe counterpart.
     // Callbacks are
     // therefore guarded by `running` and become no-ops after stop().
-    p2p.subscribeConnect(this::onPeerConnected);
-    p2p.subscribeDisconnect(this::onPeerDisconnected);
+    p2p.subscribeConnect(this::onConnect);
+    p2p.subscribeDisconnect(this::onDisconnect);
     p2p.subscribeMessage(QBFT_CAPABILITY, this::onQbftMessage);
     ETH_CAPABILITIES.forEach(capability -> p2p.subscribeMessage(capability, this::onEthMessage));
     LOG.info(
@@ -123,7 +162,11 @@ public final class BesuObserverPlugin implements BesuPlugin {
     LOG.info("Stopped Besu observer; dropped {} observations", queue.droppedCount());
   }
 
-  private void onBlockAdded(final AddedBlockContext context) {
+  @Override
+  public void onBlockAdded(final AddedBlockContext context) {
+    if (context.getEventType() != AddedBlockContext.EventType.HEAD_ADVANCED) {
+      return;
+    }
     final BlockHeader header = context.getBlockHeader();
     emit(
         new ObservationPayload.BlockAccepted(
@@ -135,7 +178,8 @@ public final class BesuObserverPlugin implements BesuPlugin {
             context.getEventType().name().toLowerCase(java.util.Locale.ROOT)));
   }
 
-  private void onBlockReorg(final AddedBlockContext context) {
+  @Override
+  public void onBlockReorg(final AddedBlockContext context) {
     final BlockHeader header = context.getBlockHeader();
     emit(
         new ObservationPayload.BlockReorg(
@@ -144,26 +188,57 @@ public final class BesuObserverPlugin implements BesuPlugin {
             header.getNumber()));
   }
 
-  private void onTransactionAdded(final Transaction transaction) {
+  @Override
+  public void onTransactionAdded(final Transaction transaction) {
     emit(new ObservationPayload.TransactionAdded(transaction.getHash().getBytes().toFastHex(true)));
   }
 
-  private void onTransactionDropped(final Transaction transaction, final String reason) {
-    emit(
-        new ObservationPayload.TransactionDropped(
-            transaction.getHash().getBytes().toFastHex(true), reason));
+  @Override
+  public void onTransactionDropped(final Transaction transaction, final String reason) {
+    emit(new ObservationPayload.TransactionDropped(transaction.getHash().getBytes().toFastHex(true), reason));
   }
 
-  private void onSyncStatus(final java.util.Optional<SyncStatus> status) {
-    emit(
-        status
-            .<ObservationPayload>map(
-                value -> new ObservationPayload.SyncStatus(
-                    true, value.getCurrentBlock(), value.getHighestBlock()))
-            .orElseGet(() -> new ObservationPayload.SyncStatus(false, null, null)));
+  @Override
+  public void onSyncStatusChanged(final Optional<SyncStatus> syncStatus) {
+    if (syncStatus.isPresent()) {
+      final SyncStatus status = syncStatus.get();
+
+      if (initialSyncCompleted.get()) {
+        emit(new ObservationPayload.InitialSyncRestarted());
+        initialSyncCompleted.set(false);
+      }
+
+      hasStartedSyncing.set(true);
+
+      emit(
+          new ObservationPayload.SyncStatus(
+              true,
+              status.getCurrentBlock(),
+              status.getHighestBlock()));
+
+      return;
+    }
+
+    emit(new ObservationPayload.SyncStatus(false, null, null));
+
+    if (hasStartedSyncing.get() && initialSyncCompleted.compareAndSet(false, true)) {
+      emit(new ObservationPayload.InitialSyncCompleted());
+    }
   }
 
-  private void onPeerConnected(final PeerConnection connection) {
+  @Override
+  public void onBlockPropagated(PropagatedBlockContext propagatedBlockContext) {
+    final BlockHeader header = propagatedBlockContext.getBlockHeader();
+    emit(
+        new ObservationPayload.BlockPropagated(
+            header.getBlockHash().getBytes().toFastHex(true),
+            header.getParentHash().getBytes().toFastHex(true),
+            header.getNumber()));
+
+  }
+
+  @Override
+  public void onConnect(PeerConnection connection) {
     final List<ObservationPayload.Capability> capabilities = connection.getAgreedCapabilities().stream()
         .map(BesuObserverPlugin::capability).toList();
     emit(
@@ -175,7 +250,8 @@ public final class BesuObserverPlugin implements BesuPlugin {
             capabilities));
   }
 
-  private void onPeerDisconnected(
+  @Override
+  public void onDisconnect(
       final PeerConnection connection,
       final org.apache.tuweni.bytes.Bytes reasonCode,
       final String reason,
@@ -306,5 +382,37 @@ public final class BesuObserverPlugin implements BesuPlugin {
     void remove() {
       remover.accept(id);
     }
+  }
+
+  @Override
+  public void onBadBlockAdded(
+      final BlockHeader badBlockHeader,
+      final BadBlockCause cause) {
+
+    emit(
+        new ObservationPayload.BadBlock(
+            badBlockHeader.getBlockHash().getBytes().toFastHex(true),
+            badBlockHeader.getParentHash().getBytes().toFastHex(true),
+            badBlockHeader.getNumber(),
+            String.valueOf(cause)));
+  }
+
+  @Override
+  public void onLogEmitted(final LogWithMetadata logWithMetadata) {
+    final List<String> topics = logWithMetadata.getTopics().stream()
+        .map(topic -> topic.getBytes().toFastHex(true))
+        .toList();
+
+    emit(
+        new ObservationPayload.ContractLog(
+            logWithMetadata.getLogger().getBytes().toFastHex(true),
+            logWithMetadata.getData().toHexString(),
+            topics,
+            logWithMetadata.getBlockHash().getBytes().toFastHex(true),
+            logWithMetadata.getBlockNumber(),
+            logWithMetadata.getTransactionHash().getBytes().toFastHex(true),
+            logWithMetadata.getTransactionIndex(),
+            logWithMetadata.getLogIndex(),
+            logWithMetadata.isRemoved()));
   }
 }

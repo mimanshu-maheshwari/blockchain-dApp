@@ -19,7 +19,13 @@ use tokio::sync::{Mutex, broadcast};
 use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
-pub const SCHEMA_VERSION: u16 = 1;
+/// Observation wire contract shared with the Besu observer plugin and the
+/// visualizer. This is a protocol version, not configuration: bump it only when
+/// the observation payload shape changes, and update all three implementations
+/// together. It is mirrored in the repository's `besu-net.toml` under
+/// `[schema].observation`, which `schema_version_matches_repository_settings`
+/// enforces.
+pub const SCHEMA_VERSION: u16 = 2;
 const DEFAULT_HISTORY_CAPACITY: usize = 10_000;
 const DEFAULT_DEDUPE_CAPACITY: usize = 50_000;
 const DEFAULT_MAX_BATCH_SIZE: usize = 500;
@@ -109,6 +115,11 @@ pub enum Observation {
         block_hash: Option<String>,
         decoding: DecodeStatus,
     },
+    BlockPropagated {
+        block_hash: String,
+        parent_hash: String,
+        number: u64,
+    },
     BlockReorg {
         block_hash: String,
         parent_hash: String,
@@ -142,6 +153,28 @@ pub enum Observation {
     ObserverHealth {
         queue_depth: usize,
         dropped_since_start: u64,
+    },
+    InitialSyncCompleted,
+
+    InitialSyncRestarted,
+
+    BadBlock {
+        block_hash: String,
+        parent_hash: String,
+        number: u64,
+        cause: String,
+    },
+
+    ContractLog {
+        address: String,
+        data: String,
+        topics: Vec<String>,
+        block_hash: String,
+        block_number: u64,
+        transaction_hash: String,
+        transaction_index: u64,
+        log_index: u64,
+        removed: bool,
     },
 }
 
@@ -465,6 +498,31 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
+    /// The observation schema is a contract shared with the Besu observer plugin
+    /// and the visualizer. `besu-net.toml` records the agreed number so the
+    /// three implementations cannot silently diverge.
+    ///
+    /// The file is read at compile time behind `cfg(test)`, so the collector's
+    /// release build — which is produced from a Docker context that may not
+    /// contain the file — is unaffected.
+    #[test]
+    fn schema_version_matches_repository_settings() {
+        let settings = include_str!("../../besu-net.toml");
+        let declared = settings
+            .lines()
+            .skip_while(|line| line.trim() != "[schema]")
+            .find_map(|line| line.trim().strip_prefix("observation")?.trim().strip_prefix('=').map(str::trim))
+            .and_then(|value| value.split('#').next())
+            .and_then(|value| value.trim().parse::<u16>().ok())
+            .expect("[schema].observation must be declared in besu-net.toml");
+        assert_eq!(
+            declared, SCHEMA_VERSION,
+            "SCHEMA_VERSION has drifted from [schema].observation in besu-net.toml"
+        );
+    }
+
+    /// Arbitrary wire samples. These are not the pinned versions — those live in
+    /// besu-net.toml — they only have to be non-empty to pass validation.
     fn envelope(sequence: u64) -> ObservationEnvelope {
         ObservationEnvelope {
             schema_version: SCHEMA_VERSION,
@@ -557,7 +615,7 @@ mod tests {
 
     #[tokio::test]
     async fn accepts_every_payload_in_the_shared_plugin_contract() {
-        let fixture = include_str!("../contract-fixtures/plugin-observations-v1.json");
+        let fixture = include_str!("../contract-fixtures/plugin-observations-v2.json");
         let batch: ObservationBatch = serde_json::from_str(fixture).unwrap();
         assert_eq!(batch.observations.len(), 9);
         assert!(matches!(
@@ -578,5 +636,93 @@ mod tests {
         let response: IngestResponse = serde_json::from_slice(&body).unwrap();
         assert_eq!(response.accepted, 9);
         assert_eq!(response.duplicates, 0);
+    }
+    #[test]
+    fn deserialize_block_propagated() {
+        let json = r#"
+    {
+        "kind": "block_propagated",
+        "block_hash": "0xabc",
+        "parent_hash": "0xdef",
+        "number": 19
+    }
+    "#;
+
+        let observation: Observation = serde_json::from_str(json).unwrap();
+
+        assert_eq!(
+            observation,
+            Observation::BlockPropagated {
+                block_hash: "0xabc".to_owned(),
+                parent_hash: "0xdef".to_owned(),
+                number: 19,
+            }
+        );
+    }
+
+    #[test]
+    fn deserialize_initial_sync_completed() {
+        let observation: Observation =
+            serde_json::from_str(r#"{"kind":"initial_sync_completed"}"#).unwrap();
+
+        assert_eq!(observation, Observation::InitialSyncCompleted);
+    }
+
+    #[test]
+    fn deserialize_bad_block() {
+        let observation: Observation = serde_json::from_str(
+            r#"{
+            "kind": "bad_block",
+            "block_hash": "0xabc",
+            "parent_hash": "0xdef",
+            "number": 42,
+            "cause": "invalid header"
+        }"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            observation,
+            Observation::BadBlock {
+                block_hash: "0xabc".to_owned(),
+                parent_hash: "0xdef".to_owned(),
+                number: 42,
+                cause: "invalid header".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn deserialize_contract_log() {
+        let observation: Observation = serde_json::from_str(
+            r#"{
+            "kind": "contract_log",
+            "address": "0x1234",
+            "data": "0xabcd",
+            "topics": ["0x01", "0x02"],
+            "block_hash": "0xbeef",
+            "block_number": 100,
+            "transaction_hash": "0xcafe",
+            "transaction_index": 2,
+            "log_index": 3,
+            "removed": false
+        }"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            observation,
+            Observation::ContractLog {
+                address: "0x1234".to_owned(),
+                data: "0xabcd".to_owned(),
+                topics: vec!["0x01".to_owned(), "0x02".to_owned()],
+                block_hash: "0xbeef".to_owned(),
+                block_number: 100,
+                transaction_hash: "0xcafe".to_owned(),
+                transaction_index: 2,
+                log_index: 3,
+                removed: false,
+            }
+        );
     }
 }
