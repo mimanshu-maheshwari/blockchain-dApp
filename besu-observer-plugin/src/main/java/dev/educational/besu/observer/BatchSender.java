@@ -58,6 +58,8 @@ final class BatchSender implements Runnable {
         if (!batch.isEmpty()) {
           try {
             send(batch);
+          } catch (PermanentDeliveryException invalidBatch) {
+            LOG.error("Dropping permanently rejected observation batch", invalidBatch);
           } catch (IOException deliveryFailure) {
             batch.forEach(queue::offer);
             LOG.warn("Failed to deliver Besu observations; events were returned to the bounded queue", deliveryFailure);
@@ -89,6 +91,9 @@ final class BatchSender implements Runnable {
         .POST(HttpRequest.BodyPublishers.ofByteArray(body))
         .build();
     final HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    if (response.statusCode() == 422) {
+      throw new PermanentDeliveryException("collector rejected observation batch: " + response.body());
+    }
     if (response.statusCode() < 200 || response.statusCode() >= 300) {
       LOG.error("Collector response: status={}, body={}", response.statusCode(), response.body());
       throw new IOException(

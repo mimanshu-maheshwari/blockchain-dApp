@@ -20,6 +20,10 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
     @JsonSubTypes.Type(value = ObservationPayload.TransactionMessageReceived.class, name = "transaction_message_received"),
     @JsonSubTypes.Type(value = ObservationPayload.TransactionDropped.class, name = "transaction_dropped"),
     @JsonSubTypes.Type(value = ObservationPayload.SyncStatus.class, name = "sync_status"),
+    @JsonSubTypes.Type(value = ObservationPayload.InitialSyncCompleted.class, name = "initial_sync_completed"),
+    @JsonSubTypes.Type(value = ObservationPayload.InitialSyncRestarted.class, name = "initial_sync_restarted"),
+    @JsonSubTypes.Type(value = ObservationPayload.BadBlock.class, name = "bad_block"),
+    @JsonSubTypes.Type(value = ObservationPayload.ContractLog.class, name = "contract_log"),
     @JsonSubTypes.Type(value = ObservationPayload.ObserverHealth.class, name = "observer_health")
 })
 sealed interface ObservationPayload {
@@ -128,5 +132,32 @@ sealed interface ObservationPayload {
   }
 
   record ObserverHealth(int queueDepth, long droppedSinceStart) implements ObservationPayload {
+  }
+
+  record InitialSyncCompleted() implements ObservationPayload {
+  }
+
+  record InitialSyncRestarted() implements ObservationPayload {
+  }
+
+  record BadBlock(
+      String blockHash,
+      String parentHash,
+      long number,
+      String cause)
+      implements ObservationPayload {
+  }
+
+  record ContractLog(
+      String address,
+      String data,
+      List<String> topics,
+      String blockHash,
+      long blockNumber,
+      String transactionHash,
+      long transactionIndex,
+      long logIndex,
+      boolean removed)
+      implements ObservationPayload {
   }
 }

@@ -72,10 +72,6 @@ fn main() -> Result<()> {
         Command::Init(args) => {
             let cfg = NetworkConfig::from_args(&root, args)?;
             generate::render(&cfg, true)?;
-            println!(
-                "Generated {} validators and {} RPC nodes",
-                cfg.validators, cfg.rpc_nodes
-            );
         }
         Command::Render(args) => {
             let cfg = NetworkConfig::from_args(&root, args)?;

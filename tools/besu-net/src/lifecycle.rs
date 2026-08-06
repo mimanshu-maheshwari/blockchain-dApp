@@ -11,6 +11,7 @@ pub fn compose(root: &Path, action: &str, observer: bool, extra: &[String]) -> R
             rewrite_observer_plugin_reference(root, &plugin)?;
         }
     }
+    // TODO: build with --no-cache flag first
     let mut cmd = Command::new(constants::DOCKER_BINARY);
     cmd.current_dir(root).args([
         constants::COMPOSE_COMMAND,

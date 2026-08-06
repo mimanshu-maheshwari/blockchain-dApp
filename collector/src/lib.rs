@@ -19,7 +19,7 @@ use tokio::sync::{Mutex, broadcast};
 use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
-pub const SCHEMA_VERSION: u16 = 1;
+pub const SCHEMA_VERSION: u16 = 2;
 const DEFAULT_HISTORY_CAPACITY: usize = 10_000;
 const DEFAULT_DEDUPE_CAPACITY: usize = 50_000;
 const DEFAULT_MAX_BATCH_SIZE: usize = 500;
@@ -147,6 +147,28 @@ pub enum Observation {
     ObserverHealth {
         queue_depth: usize,
         dropped_since_start: u64,
+    },
+    InitialSyncCompleted,
+
+    InitialSyncRestarted,
+
+    BadBlock {
+        block_hash: String,
+        parent_hash: String,
+        number: u64,
+        cause: String,
+    },
+
+    ContractLog {
+        address: String,
+        data: String,
+        topics: Vec<String>,
+        block_hash: String,
+        block_number: u64,
+        transaction_hash: String,
+        transaction_index: u64,
+        log_index: u64,
+        removed: bool,
     },
 }
 
@@ -603,6 +625,72 @@ mod tests {
                 block_hash: "0xabc".to_owned(),
                 parent_hash: "0xdef".to_owned(),
                 number: 19,
+            }
+        );
+    }
+
+    #[test]
+    fn deserialize_initial_sync_completed() {
+        let observation: Observation =
+            serde_json::from_str(r#"{"kind":"initial_sync_completed"}"#).unwrap();
+
+        assert_eq!(observation, Observation::InitialSyncCompleted);
+    }
+
+    #[test]
+    fn deserialize_bad_block() {
+        let observation: Observation = serde_json::from_str(
+            r#"{
+            "kind": "bad_block",
+            "block_hash": "0xabc",
+            "parent_hash": "0xdef",
+            "number": 42,
+            "cause": "invalid header"
+        }"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            observation,
+            Observation::BadBlock {
+                block_hash: "0xabc".to_owned(),
+                parent_hash: "0xdef".to_owned(),
+                number: 42,
+                cause: "invalid header".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn deserialize_contract_log() {
+        let observation: Observation = serde_json::from_str(
+            r#"{
+            "kind": "contract_log",
+            "address": "0x1234",
+            "data": "0xabcd",
+            "topics": ["0x01", "0x02"],
+            "block_hash": "0xbeef",
+            "block_number": 100,
+            "transaction_hash": "0xcafe",
+            "transaction_index": 2,
+            "log_index": 3,
+            "removed": false
+        }"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            observation,
+            Observation::ContractLog {
+                address: "0x1234".to_owned(),
+                data: "0xabcd".to_owned(),
+                topics: vec!["0x01".to_owned(), "0x02".to_owned()],
+                block_hash: "0xbeef".to_owned(),
+                block_number: 100,
+                transaction_hash: "0xcafe".to_owned(),
+                transaction_index: 2,
+                log_index: 3,
+                removed: false,
             }
         );
     }
