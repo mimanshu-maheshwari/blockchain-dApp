@@ -1,0 +1,11 @@
+{
+  "chain_id": 2026,
+  "nodes": [
+    { "id": "rpcnode", "display_name": "rpcnode", "role": "rpc", "validator_address": null, "enode_id": null, "rpc_url": "http://localhost:8545", "ws_url": "ws://localhost:8546" },
+    { "id": "validator1", "display_name": "validator1", "role": "validator", "validator_address": null, "enode_id": null, "rpc_url": "http://localhost:18545", "ws_url": "ws://localhost:18546" },
+    { "id": "validator2", "display_name": "validator2", "role": "validator", "validator_address": null, "enode_id": null, "rpc_url": "http://localhost:28545", "ws_url": "ws://localhost:28546" },
+    { "id": "validator3", "display_name": "validator3", "role": "validator", "validator_address": null, "enode_id": null, "rpc_url": "http://localhost:38545", "ws_url": "ws://localhost:38546" },
+    { "id": "validator4", "display_name": "validator4", "role": "validator", "validator_address": null, "enode_id": null, "rpc_url": "http://localhost:48545", "ws_url": "ws://localhost:48546" }
+  ]
+}
+

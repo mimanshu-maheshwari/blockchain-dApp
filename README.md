@@ -1,181 +1,217 @@
-# Create a dApp
+# Besu QBFT Network Visualizer
 
-## Create a private chain
+An educational Hyperledger Besu QBFT network with a Rust/egui WebAssembly visualizer. The project lets you generate a local network with any practical number of validator and RPC nodes, inspect it through JSON-RPC/WebSocket, and optionally observe received peer messages through a collector.
 
-### Using docker compose 
-- create the nodes: `setup.sh`
-- run `docker compose up` for running nodes
-- run checks: 
+This is a learning and visualization tool. It is not a production network monitor: observations are bounded, local, and sometimes incomplete.
+
+![init-demo.gif](./static/demo/init-demo.png)
+
+## How the pieces fit
+
+```text
+Besu validators + RPC nodes
+          │
+          ├── JSON-RPC / WebSocket
+          │
+          └── optional observer plugin → collector
+                                             │
+Browser → Caddy gateway :8080 → egui visualizer
+```
+
+Docker-internal traffic uses service names such as `validator1`, `rpcnode1`, and `collector`. The browser connects only to the Caddy gateway at `http://localhost:8080`.
+
+## Quick start
+
+### Prerequisites
+
+Install:
+
+- Docker Engine with the Compose plugin
+- Besu `26.7.0` and make sure `besu` is on `PATH`
+- OpenSSL
+- Rust 1.96+, the `wasm32-unknown-unknown` target, and Trunk
+- `jq` for convenient JSON output
+- Node.js/npm only if you want to run the JavaScript dApp
+
+From the repository root:
 
 ```bash
-RPC=http://localhost:8545
-curl -X POST \
-    --data '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}' \
-    http://localhost:8545 \
-    -H 'Content-Type: application/json' | jq
-
-curl -X POST \
-    --data '{"jsonrpc":"2.0","method":"qbft_getValidatorsByBlockNumber","params":["latest"],"id":1}' \
-    http://localhost:8545 \
-    -H 'Content-Type: application/json' | jq
-
-curl -X POST \
-    --data '{"jsonrpc":"2.0","method":"net_peerCount","params":[],"id":1}' \
-    http://localhost:8545 \
-    -H 'Content-Type: application/json' | jq
-
-
-curl -X POST \
-    --data '{"jsonrpc":"2.0","method":"eth_getBalance","params":["0xfe3b557e8fb62b89f4916b721be55ceb828dbd73","latest"],"id":1}' \
-    http://localhost:8545 \
-    -H "Content-Type: application/json" | jq
-
-curl -s -X POST "$RPC" \
-    -H "Content-Type: application/json" \
-    --data '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}' | jq
-
-curl -s -X POST "$RPC" \
-    -H "Content-Type: application/json" \
-    --data '{"jsonrpc":"2.0","method":"rpc_modules","params":[],"id":1}' | jq
-
-
-curl -s -X POST "$RPC" \
-    -H "Content-Type: application/json" \
-    --data '{"jsonrpc":"2.0","method":"eth_getBlockByNumber","params":["latest",true],"id":1}' | jq
-
-curl -s -X POST "$RPC" \
-  -H "Content-Type: application/json" \
-  --data '{
-    "jsonrpc":"2.0",
-    "method":"eth_getLogs",
-    "params":[{
-      "fromBlock":"0x0",
-      "toBlock":"latest"
-    }],
-    "id":1
-  }' | jq
+./setup.sh init
+./setup.sh up
 ```
 
-### Process: 
-- Create a wallet with MetaMask
-- Create QBFT network using besu
-- Add network to MetaMask 
-- Add accounts to meta mask using private keys
-- send transaction using MetaMask
-- Validate transaction in payer and receiver account
-- Validate logs for transaction block
+Open <http://localhost:8080>. Confirm the gateway and generated services:
 
-#### Run Nodes
-
-```bash 
-# Node 1
-besu --data-path=data \
-    --genesis-file=../genesis.json \
-    --rpc-http-enabled \
-    --rpc-http-api=ETH,NET,QBFT \
-    --host-allowlist="*" \
-    --rpc-http-cors-origins="all" \
-    --profile=ENTERPRISE
+```bash
+curl http://localhost:8080/healthz
+./setup.sh status
 ```
 
-```bash 
-# Node 2
-besu --data-path=data \
-    --genesis-file=../genesis.json \
-    --bootnodes=enode://bc12f724cdc5f9c7d4965da8cecfd21e777f5e1034b677de1fbdd68330f0f98a10b5b52e06dda98d42890a469da796fe447e49ad01b89654a04987248e7e6a4d@127.0.0.1:30303 \
-    --p2p-port=30304 \
-    --rpc-http-enabled \
-    --rpc-http-api=ETH,NET,QBFT \
-    --host-allowlist="*" \
-    --rpc-http-cors-origins="all" \
-    --rpc-http-port=8546 \
-    --profile=ENTERPRISE
+The default topology is four validators and one RPC node.
+
+## Create a custom topology
+
+The Rust `besu-net` CLI is the maintained setup path. `setup.sh` is a thin wrapper around it.
+
+```bash
+./setup.sh init --validators 5 --rpc-nodes 2
+./setup.sh up
 ```
 
-```bash 
-# Node 3
-besu --data-path=data \
-    --genesis-file=../genesis.json \
-    --bootnodes=enode://bc12f724cdc5f9c7d4965da8cecfd21e777f5e1034b677de1fbdd68330f0f98a10b5b52e06dda98d42890a469da796fe447e49ad01b89654a04987248e7e6a4d@127.0.0.1:30303 \
-    --p2p-port=30305 \
-    --rpc-http-enabled \
-    --rpc-http-api=ETH,NET,QBFT \
-    --host-allowlist="*" \
-    --rpc-http-cors-origins="all" \
-    --rpc-http-port=8547 \
-    --profile=ENTERPRISE
+This generates real Besu validator keys/genesis, RPC keys, service-name enodes, static peers, Compose, Caddy routes, Prometheus targets, and `config/network-manifest.json`.
 
+The generated gateway serves the already-built visualizer bundle from `visualizer/dist/`. If you are changing the visualizer UI itself, rebuild that bundle with Trunk before restarting the network:
+
+```bash
+cd visualizer
+trunk build --release
+cd ..
 ```
 
-```bash 
-# Node 4
-besu --data-path=data \
-    --genesis-file=../genesis.json \
-    --bootnodes=enode://bc12f724cdc5f9c7d4965da8cecfd21e777f5e1034b677de1fbdd68330f0f98a10b5b52e06dda98d42890a469da796fe447e49ad01b89654a04987248e7e6a4d@127.0.0.1:30303 \
-    --p2p-port=30306 \
-    --rpc-http-enabled \
-    --rpc-http-api=ETH,NET,QBFT \
-    --host-allowlist="*" \
-    --rpc-http-cors-origins="all" \
-    --rpc-http-port=8548 \
-    --profile=ENTERPRISE
+Useful commands:
+
+```bash
+./setup.sh check                 # validate generated files
+./setup.sh status                # show Compose status
+./setup.sh ports                 # print generated RPC/WS routes
+./setup.sh logs --service validator1 --follow
+./setup.sh down                  # stop containers; preserve chain data
+./setup.sh reset --validators 5 --rpc-nodes 2
+./setup.sh destroy         # remove generated containers, keys, and chain state
 ```
 
-### Network details: 
+`init` refuses to overwrite existing generated node data unless you use `--force`. Use `down`/`up` for a normal restart and `destroy`/`init` only when you want a new chain.
 
-- Name     : Local Besu Dev 
-- RPC URL  : http://localhost:8545 
-- Chain ID : 1337
-- Currency Symbol : ETH 
+Generated runtime files are ignored by Git. The original shell implementation is preserved byte-for-byte at [`scripts/setup-legacy.sh`](scripts/setup-legacy.sh) as a recovery fallback for the historical four-validator/one-RPC setup.
 
-### Testing: 
+### Static files versus generated deployments
 
-- Count nodes:
-```bash 
-curl -X POST \
---data '{"jsonrpc":"2.0","method":"net_peerCount","params":[],"id":1}' \
-http://localhost:8545/ \
--H "Content-Type: application/json"
+`compose.yaml`, `compose.observer.yaml`, `config/besu/config.toml`, and `prometheus/prometheus.yml` are intentionally retained as legacy, fixed-topology examples. They contain validator1–validator4/rpcnode names and are not the source of truth for a custom network. Do not start them directly when using dynamic node counts. The supported path is `./setup.sh init` followed by `./setup.sh up`, which creates the ignored `compose.generated.yaml`, observer overlay, runtime Besu configuration, manifest, and Prometheus targets. Use `./setup.sh render --force` only to regenerate the same topology; changing counts or subnet requires `destroy` first.
+
+After changing the topology, restart the generated gateway so `/network-manifest.json` reflects the newly generated manifest; never commit that generated file.
+
+## Verify the network
+
+The generated manifest gives every node same-origin gateway paths. For the default topology, use the first RPC node:
+
+```bash
+RPC=http://localhost:8080/rpc/rpcnode1
+curl -sS -X POST "$RPC" -H 'content-type: application/json' \
+  --data '{"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":1}' | jq
+curl -sS -X POST "$RPC" -H 'content-type: application/json' \
+  --data '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}' | jq
+curl -sS -X POST "$RPC" -H 'content-type: application/json' \
+  --data '{"jsonrpc":"2.0","method":"qbft_getValidatorsByBlockNumber","params":["latest"],"id":1}' | jq
+curl -sS -X POST "$RPC" -H 'content-type: application/json' \
+  --data '{"jsonrpc":"2.0","method":"net_peerCount","params":[],"id":1}' | jq
 ```
 
-- Get all validators: 
-```bash 
-curl -X POST \
---data '{"jsonrpc":"2.0","method":"qbft_getValidatorsByBlockNumber","params":["latest"], "id":1}' \
-http://localhost:8545/ \
--H "Content-Type: application/json"
+Generated routes follow this pattern:
+
+- RPC: `/rpc/<service>`
+- WebSocket: `/ws/<service>`
+- Observer snapshot: `/collector/api/v1/snapshot`
+- Gateway health: `/healthz`
+
+RPC nodes receive distinct loopback ports in generated Compose: HTTP `8545`, `8555`, `8565`, and so on; WebSocket `8546`, `8556`, `8566`, and so on. The gateway also exposes `/rpc/<service>` and `/ws/<service>` routes. The first RPC node can be used by MetaMask with chain ID `1337` at `http://127.0.0.1:8545`. Generated RPC CORS accepts local development and browser-extension origins.
+
+## Optional observer mode
+
+The observer plugin reports node-local events and received peer messages to the Rust collector. It does not claim that an incoming peer is the global sender or QBFT proposer.
+
+Observer startup builds the plugin automatically when the JAR is missing:
+
+```bash
+./setup.sh up --observer
 ```
 
-- Most recent block: 
-```bash 
-curl -X POST \
---data '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}' \
-http://localhost:8545/ \
--H "Content-Type: application/json"
+Inspect the stream through the gateway:
+
+```bash
+curl -sS http://localhost:8080/collector/api/v1/snapshot | jq
 ```
 
+The visualizer uses the observer stream when available and falls back to direct RPC. Proposal/prepare/commit wires mean “received from peer”; local block and transaction events are not drawn as invented peer arrows. Raw-only payloads may omit height, round, or artifact hashes.
 
-### Create and deploy smart contract with hardhat
+## Sending a transaction
 
-```bash 
+The JavaScript example uses the generated first RPC route:
+
+```bash
 cd javascript-app
+npm ci
 npm run compile
-npm run deploy:besu
+BESU_RPC_URL=http://localhost:8080/rpc/rpcnode1 npm run deploy:besu
 ```
 
-### Create a vite js app to interact with contract 
+The Java example is under `java-dapp/` and requires JDK 17+ and Maven.
 
-```bash 
-cd frontend
-npm run dev
+## Stop, reset, and troubleshooting
+
+Normal stop, preserving chain data:
+
+```bash
+./setup.sh down
 ```
 
-## References: 
-- [dApp Architecture](https://github.com/gonzalobam/besu-network/blob/master/DAPP_ARCHITECTURE.md)
-- [Dapp Architecture Designs](https://github.com/ConsenSysMesh/Ethereum-Development-Best-Practices/wiki/Dapp-Architecture-Designs)
-- [The hitchhikers guide to smart contract in Ethereum](https://www.openzeppelin.com/news/the-hitchhikers-guide-to-smart-contracts-in-ethereum-848f08001f05)
-- [Send a transaction with metamask](https://docs.besu-eth.org/private-networks/tutorials/quickstart#6-send-a-transaction-with-metamask)
-- [Run QBFT with 4 nodes](https://docs.besu-eth.org/private-networks/tutorials/qbft)
-- [Configure Local test network](https://support.metamask.io/configure/networks/how-to-add-a-custom-network-rpc/)
-- [web3signer](https://github.com/ConsenSys/web3signer)
+Full reset, deleting generated keys and chain state. This also removes Docker-owned database files through a short-lived root container:
 
+```bash
+./setup.sh destroy
+./setup.sh init --validators 4 --rpc-nodes 1
+./setup.sh up
+```
+
+If Docker reports that a network is still in use, stop the generated observer profile too:
+
+```bash
+./setup.sh down --observer
+```
+
+Then inspect:
+
+```bash
+docker network ls
+docker compose -f compose.generated.yaml -f compose.observer.generated.yaml --profile observer ps
+```
+
+Do not use `--volumes` unless you intentionally want Docker volumes removed.
+
+## Development and component docs
+
+Rebuild the visualizer bundle after UI changes:
+
+```bash
+cd visualizer
+cargo test --target x86_64-unknown-linux-gnu
+trunk build --release
+trunk serve --port 8081
+```
+
+Open <http://localhost:8081>; it still expects the gateway at `localhost:8080`. This is a visualizer development loop, not a prerequisite for starting the generated Besu network itself.
+
+Component-specific instructions:
+
+- [`besu-observer-plugin/README.md`](besu-observer-plugin/README.md)
+- [`collector/README.md`](collector/README.md)
+- [`visualizer/README.md`](visualizer/README.md)
+- [`javascript-app/README.md`](javascript-app/README.md)
+- [`java-dapp/README.md`](java-dapp/README.md)
+- [`prometheus/README.md`](prometheus/README.md)
+- [`quorum-explorer/README.md`](quorum-explorer/README.md)
+
+## Accuracy and limitations
+
+- Peer topology is sampled state from individual nodes.
+- P2P callbacks are received-side observations, not complete outbound traces.
+- The public plugin API does not expose an authoritative signed QBFT proposer hook.
+- The UI does not infer a proposer from a relay peer.
+- History and collector storage are bounded in memory.
+- Authentication, TLS, durable replay, and production operational safeguards are deferred.
+
+## References
+
+- [Besu QBFT tutorial](https://docs.besu-eth.org/private-networks/tutorials/qbft)
+- [Besu private networks](https://docs.besu-eth.org/private-networks)
+- [Besu plugin API](https://docs.besu-eth.org/plugins)
+- [Trunk](https://trunkrs.dev/)

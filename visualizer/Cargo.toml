@@ -1,0 +1,36 @@
+[package]
+name = "besu-visualizer"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+
+[dependencies]
+eframe = { version = "0.35.0", default-features = false, features = [
+  "default_fonts",
+  "glow",
+  "web_screen_reader",
+  "x11",
+] }
+egui = "0.35.0"
+ehttp = "0.6.0"
+ewebsock = { version = "0.8.0", features = ["tls"] }
+getrandom = { version = "0.4", features = ["wasm_js"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+web-time = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+console_error_panic_hook = "0.1"
+tracing-wasm = "0.2"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+  "console",
+  "Document",
+  "Element",
+  "HtmlCanvasElement",
+  "Window",
+] }
+wasm-bindgen-futures = "0.4"
+
+[profile.release]
+opt-level = 2

@@ -18,7 +18,7 @@ export default defineConfig({
     besu: {
       type: "http",
       chainType: "l1",
-      url: process.env.BESU_RPC_URL || "http://127.0.0.1:8545",
+      url: process.env.BESU_RPC_URL || "http://localhost:8080/rpc/rpcnode",
       chainId: 1337,
       accounts: privateKey ? [privateKey] : []
     }

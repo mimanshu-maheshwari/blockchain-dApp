@@ -1,0 +1,157 @@
+{
+  "observations": [
+    {
+      "schema_version": 1,
+      "observer_node": "validator1",
+      "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
+      "sequence": 1,
+      "observed_at": "2026-08-04T08:00:00Z",
+      "besu_version": "26.7.0",
+      "plugin_version": "0.1.0",
+      "observation": {
+        "kind": "peer_connected",
+        "peer_id": "0xpeer1",
+        "enode": "enode://peer1@validator2:30303",
+        "inbound": true,
+        "remote_address": "validator2/172.16.239.12:30303",
+        "capabilities": [
+          {
+            "name": "istanbul",
+            "version": 100
+          }
+        ]
+      }
+    },
+    {
+      "schema_version": 1,
+      "observer_node": "validator1",
+      "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
+      "sequence": 2,
+      "observed_at": "2026-08-04T08:00:00Z",
+      "besu_version": "26.7.0",
+      "plugin_version": "0.1.0",
+      "observation": {
+        "kind": "peer_disconnected",
+        "peer_id": "0xpeer1",
+        "enode": "enode://peer1@validator2:30303",
+        "initiated_by_peer": false,
+        "reason_code": "0x00",
+        "reason": "requested"
+      }
+    },
+    {
+      "schema_version": 1,
+      "observer_node": "validator1",
+      "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
+      "sequence": 3,
+      "observed_at": "2026-08-04T08:00:00Z",
+      "besu_version": "26.7.0",
+      "plugin_version": "0.1.0",
+      "observation": {
+        "kind": "peer_message_received",
+        "sender_peer": "0xpeer1",
+        "receiver_node": "validator1",
+        "capability": {
+          "name": "istanbul",
+          "version": 100
+        },
+        "message_type": "prepare",
+        "message_code": 19,
+        "payload_size": 128,
+        "payload_hash": "0xpayload",
+        "height": null,
+        "round": null,
+        "decoding": "raw_only"
+      }
+    },
+    {
+      "schema_version": 1,
+      "observer_node": "validator1",
+      "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
+      "sequence": 4,
+      "observed_at": "2026-08-04T08:00:00Z",
+      "besu_version": "26.7.0",
+      "plugin_version": "0.1.0",
+      "observation": {
+        "kind": "block_added",
+        "block_hash": "0xblock2",
+        "parent_hash": "0xblock1",
+        "number": 2,
+        "timestamp": 1785830400,
+        "transaction_count": 1,
+        "event_type": "head_advanced"
+      }
+    },
+    {
+      "schema_version": 1,
+      "observer_node": "validator1",
+      "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
+      "sequence": 5,
+      "observed_at": "2026-08-04T08:00:00Z",
+      "besu_version": "26.7.0",
+      "plugin_version": "0.1.0",
+      "observation": {
+        "kind": "block_reorg",
+        "block_hash": "0xblock2b",
+        "parent_hash": "0xblock1",
+        "number": 2
+      }
+    },
+    {
+      "schema_version": 1,
+      "observer_node": "validator1",
+      "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
+      "sequence": 6,
+      "observed_at": "2026-08-04T08:00:00Z",
+      "besu_version": "26.7.0",
+      "plugin_version": "0.1.0",
+      "observation": {
+        "kind": "transaction_added",
+        "transaction_hash": "0xtx1"
+      }
+    },
+    {
+      "schema_version": 1,
+      "observer_node": "validator1",
+      "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
+      "sequence": 7,
+      "observed_at": "2026-08-04T08:00:00Z",
+      "besu_version": "26.7.0",
+      "plugin_version": "0.1.0",
+      "observation": {
+        "kind": "transaction_dropped",
+        "transaction_hash": "0xtx2",
+        "reason": "replaced"
+      }
+    },
+    {
+      "schema_version": 1,
+      "observer_node": "validator1",
+      "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
+      "sequence": 8,
+      "observed_at": "2026-08-04T08:00:00Z",
+      "besu_version": "26.7.0",
+      "plugin_version": "0.1.0",
+      "observation": {
+        "kind": "sync_status",
+        "syncing": true,
+        "current_block": 10,
+        "highest_block": 12
+      }
+    },
+    {
+      "schema_version": 1,
+      "observer_node": "validator1",
+      "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
+      "sequence": 9,
+      "observed_at": "2026-08-04T08:00:00Z",
+      "besu_version": "26.7.0",
+      "plugin_version": "0.1.0",
+      "observation": {
+        "kind": "observer_health",
+        "queue_depth": 3,
+        "dropped_since_start": 2
+      }
+    }
+  ]
+}

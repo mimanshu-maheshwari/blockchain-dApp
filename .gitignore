@@ -1,8 +1,10 @@
 # Generated Besu network artifacts
+config/besu/config.generated.toml
 config/nodes/
 config/besu/networkFiles/
 config/besu/genesis.json
 config/besu/static-nodes.json
+config/network-manifest.json
 
 # Local env
 config/besu/.env
@@ -27,5 +29,34 @@ javascript-app/frontend/src/SimpleStorage.json
 
 **/target
 **/build
+besu-observer-plugin/.besu-dist/
 
 prometheus/prometheus-data/
+
+# Local Codex/agent state
+.agents/
+skills-lock.json
+
+# IDE and local Java/Gradle state
+**/.classpath
+**/.project
+**/.settings/
+**/.gradle/
+**/bin/
+
+# Generated visualizer bundle (rebuild with Trunk)
+visualizer/dist/
+
+# Rust network orchestrator runtime state
+.runtime/
+tools/besu-net/target/
+compose.generated.yaml
+compose.observer.generated.yaml
+Caddyfile.generated
+prometheus.generated.yml
+visualizer/.cargo/
+
+.runtime/grafana/
+
+static/demo/*.webm
+static/demo/palette.png

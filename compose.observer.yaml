@@ -1,0 +1,113 @@
+# LEGACY STATIC OBSERVER EXAMPLE: paired with compose.yaml and its fixed node names.
+# For dynamic observer deployments use ./setup.sh up --observer after ./setup.sh init/render.
+# Optional phase-two deployment.
+# Build the exact Besu 26.7.0 plugin first:
+#   ./besu-observer-plugin/build-plugin.sh
+# Then run:
+#   docker compose -f compose.yaml -f compose.observer.yaml --profile observer up -d --build
+
+x-observer-plugin-volume: &observer-plugin-volume
+  type: bind
+  source: ./besu-observer-plugin/build/libs/besu-observer-plugin-0.1.0.jar
+  target: /opt/besu/plugins/besu-observer-plugin.jar
+  read_only: true
+  bind:
+    create_host_path: false
+
+services:
+  collector:
+    profiles: ["observer"]
+    build:
+      context: ./collector
+      dockerfile: Dockerfile
+    image: besu-observation-collector:0.1.0
+    restart: "on-failure"
+    init: true
+    environment:
+      COLLECTOR_LISTEN_ADDR: 0.0.0.0:9080
+      RUST_LOG: info
+    networks:
+      - observer-network
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  validator1:
+    image: hyperledger/besu:26.7.0
+    environment:
+      BESU_OBSERVER_NODE: validator1
+      BESU_OBSERVER_COLLECTOR_URL: http://collector:9080/api/v1/observations
+    volumes:
+      - *observer-plugin-volume
+    depends_on:
+      collector:
+        condition: service_started
+    networks:
+      - observer-network
+
+  validator2:
+    image: hyperledger/besu:26.7.0
+    environment:
+      BESU_OBSERVER_NODE: validator2
+      BESU_OBSERVER_COLLECTOR_URL: http://collector:9080/api/v1/observations
+    volumes:
+      - *observer-plugin-volume
+    depends_on:
+      collector:
+        condition: service_started
+    networks:
+      - observer-network
+
+  validator3:
+    image: hyperledger/besu:26.7.0
+    environment:
+      BESU_OBSERVER_NODE: validator3
+      BESU_OBSERVER_COLLECTOR_URL: http://collector:9080/api/v1/observations
+    volumes:
+      - *observer-plugin-volume
+    depends_on:
+      collector:
+        condition: service_started
+    networks:
+      - observer-network
+
+  validator4:
+    image: hyperledger/besu:26.7.0
+    environment:
+      BESU_OBSERVER_NODE: validator4
+      BESU_OBSERVER_COLLECTOR_URL: http://collector:9080/api/v1/observations
+    volumes:
+      - *observer-plugin-volume
+    depends_on:
+      collector:
+        condition: service_started
+    networks:
+      - observer-network
+
+  rpcnode:
+    image: hyperledger/besu:26.7.0
+    environment:
+      BESU_OBSERVER_NODE: rpcnode
+      BESU_OBSERVER_COLLECTOR_URL: http://collector:9080/api/v1/observations
+    volumes:
+      - *observer-plugin-volume
+    depends_on:
+      collector:
+        condition: service_started
+    networks:
+      - observer-network
+
+
+  visualizer-gateway:
+    networks:
+      test-besu-network: {}
+      observer-network: {}
+
+networks:
+  observer-network:
+    name: besu-observer-network
+    driver: bridge
