@@ -1,7 +1,7 @@
 {
   "observations": [
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "observer_node": "validator1",
       "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
       "sequence": 1,
@@ -23,7 +23,7 @@
       }
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "observer_node": "validator1",
       "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
       "sequence": 2,
@@ -40,7 +40,7 @@
       }
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "observer_node": "validator1",
       "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
       "sequence": 3,
@@ -65,7 +65,7 @@
       }
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "observer_node": "validator1",
       "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
       "sequence": 4,
@@ -83,7 +83,7 @@
       }
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "observer_node": "validator1",
       "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
       "sequence": 5,
@@ -98,7 +98,7 @@
       }
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "observer_node": "validator1",
       "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
       "sequence": 6,
@@ -111,7 +111,7 @@
       }
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "observer_node": "validator1",
       "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
       "sequence": 7,
@@ -125,7 +125,7 @@
       }
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "observer_node": "validator1",
       "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
       "sequence": 8,
@@ -140,7 +140,7 @@
       }
     },
     {
-      "schema_version": 1,
+      "schema_version": 2,
       "observer_node": "validator1",
       "plugin_boot_id": "00000000-0000-0000-0000-000000000001",
       "sequence": 9,

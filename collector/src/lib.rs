@@ -19,6 +19,12 @@ use tokio::sync::{Mutex, broadcast};
 use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
+/// Observation wire contract shared with the Besu observer plugin and the
+/// visualizer. This is a protocol version, not configuration: bump it only when
+/// the observation payload shape changes, and update all three implementations
+/// together. It is mirrored in the repository's `besu-net.toml` under
+/// `[schema].observation`, which `schema_version_matches_repository_settings`
+/// enforces.
 pub const SCHEMA_VERSION: u16 = 2;
 const DEFAULT_HISTORY_CAPACITY: usize = 10_000;
 const DEFAULT_DEDUPE_CAPACITY: usize = 50_000;
@@ -492,6 +498,31 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
+    /// The observation schema is a contract shared with the Besu observer plugin
+    /// and the visualizer. `besu-net.toml` records the agreed number so the
+    /// three implementations cannot silently diverge.
+    ///
+    /// The file is read at compile time behind `cfg(test)`, so the collector's
+    /// release build — which is produced from a Docker context that may not
+    /// contain the file — is unaffected.
+    #[test]
+    fn schema_version_matches_repository_settings() {
+        let settings = include_str!("../../besu-net.toml");
+        let declared = settings
+            .lines()
+            .skip_while(|line| line.trim() != "[schema]")
+            .find_map(|line| line.trim().strip_prefix("observation")?.trim().strip_prefix('=').map(str::trim))
+            .and_then(|value| value.split('#').next())
+            .and_then(|value| value.trim().parse::<u16>().ok())
+            .expect("[schema].observation must be declared in besu-net.toml");
+        assert_eq!(
+            declared, SCHEMA_VERSION,
+            "SCHEMA_VERSION has drifted from [schema].observation in besu-net.toml"
+        );
+    }
+
+    /// Arbitrary wire samples. These are not the pinned versions — those live in
+    /// besu-net.toml — they only have to be non-empty to pass validation.
     fn envelope(sequence: u64) -> ObservationEnvelope {
         ObservationEnvelope {
             schema_version: SCHEMA_VERSION,
@@ -584,7 +615,7 @@ mod tests {
 
     #[tokio::test]
     async fn accepts_every_payload_in_the_shared_plugin_contract() {
-        let fixture = include_str!("../contract-fixtures/plugin-observations-v1.json");
+        let fixture = include_str!("../contract-fixtures/plugin-observations-v2.json");
         let batch: ObservationBatch = serde_json::from_str(fixture).unwrap();
         assert_eq!(batch.observations.len(), 9);
         assert!(matches!(

@@ -1,0 +1,24 @@
+# The collector image builds from the repository root so the Cargo workspace
+# manifest and lockfile are in context. Keep that context to sources.
+
+target/
+**/target/
+**/build/
+**/node_modules/
+visualizer/dist/
+besu-observer-plugin/.besu-dist/
+besu-observer-plugin/.gradle/
+config/nodes/
+config/besu/networkFiles/
+.runtime/
+.git/
+.github/
+.agents/
+javascript-app/artifacts/
+javascript-app/cache/
+java-dapp/target/
+static/
+*.generated.yaml
+*.generated.yml
+Caddyfile.generated
+.env

@@ -1,4 +1,7 @@
 .besu-dist/
-gradle/
-gradlew 
-gradlew.bat
+
+# The Gradle wrapper (gradlew, gradlew.bat, gradle/wrapper/) is deliberately
+# committed: it pins the Gradle version and lets the build run on Windows with
+# only a JDK installed. Do not ignore it.
+.gradle/
+build/

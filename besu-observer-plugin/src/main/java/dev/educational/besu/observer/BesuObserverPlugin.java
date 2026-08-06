@@ -41,9 +41,14 @@ public final class BesuObserverPlugin implements
     P2PService.DisconnectionListener {
   private static final Logger LOG = LoggerFactory.getLogger(BesuObserverPlugin.class);
   private static final String PLUGIN_NAME = "educational-besu-observer";
-  private static final int SCHEMA_VERSION = 2;
-  private static final String TARGET_BESU_VERSION = "26.7.0";
-  private static final String PLUGIN_VERSION = "0.1.0";
+  // Wire contract shared with the collector and the visualizer. This is a
+  // protocol version, not configuration: bump it only when the observation
+  // payload shape changes, and update all consumers together. It is mirrored in
+  // besu-net.toml under [schema].observation, which SchemaVersionTest enforces.
+  static final int SCHEMA_VERSION = 2;
+  // Resolved at build time from besu-net.toml; never hardcoded here.
+  private static final String TARGET_BESU_VERSION = BuildInfo.besuVersion();
+  private static final String PLUGIN_VERSION = BuildInfo.pluginVersion();
   private static final SimpleCapability QBFT_CAPABILITY = new SimpleCapability("istanbul", 100);
   // Besu deployments negotiate different eth protocol revisions. Besu 26.7
   // commonly negotiates eth/71, while older peers may use 66-70. Subscribe to

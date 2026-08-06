@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["tools/besu-net", "collector", "visualizer"]
+# The visualizer only builds for wasm32-unknown-unknown, so it is excluded from
+# plain `cargo build` / `cargo test`. Build it with Trunk, or explicitly with
+# `cargo check -p besu-visualizer --target wasm32-unknown-unknown`.
+default-members = ["tools/besu-net", "collector"]
+
+# Profiles must be declared by the workspace root; Cargo ignores them elsewhere.
+# The visualizer trades a little speed for a smaller WASM bundle.
+[profile.release.package.besu-visualizer]
+opt-level = 2
