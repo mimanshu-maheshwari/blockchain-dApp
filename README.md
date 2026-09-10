@@ -266,3 +266,7 @@ Component-specific instructions:
 - [Besu private networks](https://docs.besu-eth.org/private-networks)
 - [Besu plugin API](https://docs.besu-eth.org/plugins)
 - [Trunk](https://trunkrs.dev/)
+
+## Author
+Author: mimanshu-maheshwari
+Co-authored with Codex ChatGpt
